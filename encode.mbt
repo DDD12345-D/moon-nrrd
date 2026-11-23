@@ -42,12 +42,16 @@
 ///|   newline/CR/controls are rejected.
 ///| - `kinds` are bare whitespace-separated tokens: whitespace,
 ///|   quotes and controls inside a token are rejected.
-///| - key:=value pairs: see `format_keyval_line` (spec escapes
-///|   `\n` and `\\`; keys that collide with standard field names are
-///|   rejected so custom pairs cannot shadow known fields).
-///| Unknown-field / key:=value preservation is NOT implemented:
-///| `NrrdHeader` carries only standard fields and `format_header`
-///| emits only those (no replay of unvalidated fields).
+///| - key:=value pairs: see `format_keyval_line` (spec §1.7 escapes
+///|   `\n` and `\\` in BOTH key and value; keys that collide with
+///|   standard field names are rejected so custom pairs cannot
+///|   shadow known fields). Pairs carried in `NrrdHeader.keyvals`
+///|   are replayed by `format_header`; comments carried in
+///|   `NrrdHeader.comments` are replayed verbatim as the last lines
+///|   of the header. Unknown `field: desc` lines are NOT preserved:
+///|   `NrrdHeader` carries the standard fields plus keyvals/comments
+///|   and `format_header` emits only those (no replay of unvalidated
+///|   fields).
 
 ///| Allocation budget: refuse to encode more than 2^24 elements.
 fn max_encode_elements() -> Int {
@@ -307,23 +311,21 @@ fn is_standard_field_id(norm : String) -> Bool {
 }
 
 ///| One spec-escaped custom key:=value line (without trailing
-///| newline). Spec §1.7 minimal escaping — writers MUST generate it:
-///| `\n` (backslash-n) for newline, `\\` for backslash. `\r` and
-///| other controls are rejected (no escape exists and they break
-///| line structure). The key must not contain `:` (readers split at
-///| the first colon, so `a:b:=v` would be misread), must not contain
-///| `:=`, must not start with `#` (comment), must not collide with a
-///| standard field name, and must not carry edge whitespace.
-///| NOTE: NrrdHeader does not carry key:=value pairs — this helper is
-///| for hosts that append custom pairs; preservation through this
-///| library is unsupported (see module doc).
+///| newline). Spec §1.7 minimal escaping — writers MUST generate it
+///| for both key and value: `\n` (backslash-n) for newline, `\\` for
+///| backslash. `\r` and other controls are rejected (no escape exists
+///| and they break line structure). The decoded key must not contain
+///| `:=` (readers split at the first `:=`), must not start with `#`
+///| (comment), must not collide with a standard field name, and must
+///| not carry edge whitespace. A key may contain `:` (spec §1.2:
+///| only the substring `:=` is banned inside a key).
 pub fn format_keyval_line(key : String, value : String) -> String raise NrrdError {
   if key.is_empty() {
     raise NrrdError("key:=value: empty key")
   }
   check_line_value_trimmed(key, "key:=value key")
-  if key.contains(":") {
-    raise NrrdError("key:=value: key must not contain ':'")
+  if key.contains(":=") {
+    raise NrrdError("key:=value: key must not contain ':='")
   }
   if key.get_char(0) == Some('#') {
     raise NrrdError("key:=value: key must not start with '#' (would be a comment)")
@@ -334,16 +336,25 @@ pub fn format_keyval_line(key : String, value : String) -> String raise NrrdErro
     )
   }
   let out = StringBuilder()
-  out.write_string(key)
+  out.write_string(escape_keyval_string(key, "key:=value key"))
   out.write_string(":=")
+  out.write_string(escape_keyval_string(value, "key:=value value"))
+  out.to_string()
+}
+
+///| Spec §1.7 minimal escaping, write side (applied to both key and
+///| value): `\\` for backslash, `\n` for newline. Other C0 controls
+///| and non-ASCII code points are rejected.
+fn escape_keyval_string(s : String, field : String) -> String raise NrrdError {
+  let out = StringBuilder()
   let mut i = 0
-  while i < value.length() {
-    match value.get_char(i) {
+  while i < s.length() {
+    match s.get_char(i) {
       Some(c) => {
         let v = c.to_int()
         if v > 127 {
           raise NrrdError(
-            "key:=value: non-ASCII code point \{v.to_string()} in value is not representable (write strings are ASCII only)",
+            "\{field}: non-ASCII code point \{v.to_string()} is not representable (write strings are ASCII only)",
           )
         }
         if c == '\\' {
@@ -352,14 +363,14 @@ pub fn format_keyval_line(key : String, value : String) -> String raise NrrdErro
           out.write_string("\\n")
         } else if v < 32 {
           raise NrrdError(
-            "key:=value: control character \{v.to_string()} in value is not representable",
+            "\{field}: control character \{v.to_string()} in string is not representable",
           )
         } else {
           out.write_char(c)
         }
       }
       None => raise NrrdError(
-        "key:=value: invalid UTF-16 code unit at index \{i.to_string()} in value",
+        "\{field}: invalid UTF-16 code unit at index \{i.to_string()}",
       )
     }
     i = i + 1
@@ -369,6 +380,9 @@ pub fn format_keyval_line(key : String, value : String) -> String raise NrrdErro
 
 ///| Validate the pieces of a header that affect serialization
 ///| legality (type/encoding support, skip rejection, endian form).
+///| All eleven standard types are writable as HEADER text (the
+///| payload path selects the carrier); block+ascii is impossible
+///| per spec §5 and is rejected here.
 fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
   if h.line_skip != 0 || h.byte_skip != 0 {
     raise NrrdError(
@@ -377,7 +391,11 @@ fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
   }
   let t = normalize_type(h.type_name)
   let e = normalize_encoding(h.encoding)
-  check_supported_type(t)
+  if t == "block" && e == "ascii" {
+    raise NrrdError(
+      "ascii encoding is not possible with block type (spec §5)",
+    )
+  }
   check_supported_encoding(e)
   match h.endian {
     Some(en) => {
@@ -392,9 +410,13 @@ fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
 
 ///| Serialize an NRRD0005 header. Validates the header (structure
 ///| and spatial legality) and every string field against injection
-///| (see module doc) before emitting anything. Unknown fields and
-///| key:=value pairs are not carried by NrrdHeader and are never
-///| replayed here.
+///| (see module doc) before emitting anything. key:=value pairs and
+///| comments carried by NrrdHeader are replayed (after the standard
+///| fields, comments last); unknown `field: desc` lines are not
+///| carried by NrrdHeader and are never replayed here. Field
+///| specification ordering follows the canonical order above — the
+///| spec only requires "the exact same NRRD header, up to field
+///| specification ordering" (§1.5).
 pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
   // v1 ASCII write contract checked uniformly on every writable
   // string BEFORE semantic validation or formatting (必修 1): a
@@ -440,6 +462,10 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
   let out = StringBuilder()
   out.write_string("NRRD0005\n")
   out.write_string("type: \{t}\n")
+  match h.block_size {
+    Some(bs) => out.write_string("block size: \{bs.to_string()}\n")
+    None => ()
+  }
   out.write_string("dimension: \{h.dimension.to_string()}\n")
   out.write_string("sizes: \{format_int_list(h.sizes)}\n")
   out.write_string("encoding: \{e}\n")
@@ -469,12 +495,29 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
     Some(us) => out.write_string("space units: \{format_quoted_list(us, "space units")}\n")
     None => ()
   }
+  match h.measurement_frame {
+    Some(rows) => {
+      out.write_string("measurement frame: \{format_frame_value(rows)}\n")
+    }
+    None => ()
+  }
   match h.kinds {
     Some(ks) => out.write_string("kinds: \{format_bare_list(ks, "kinds")}\n")
     None => ()
   }
+  match h.centers {
+    Some(cs) => out.write_string("centers: \{format_bare_list(cs, "centers")}\n")
+    None => ()
+  }
   match h.labels {
     Some(ls) => out.write_string("labels: \{format_quoted_list(ls, "labels")}\n")
+    None => ()
+  }
+  match h.sample_units {
+    Some(su) => {
+      check_line_value_trimmed(su, "sample units")
+      out.write_string("sample units: \{su}\n")
+    }
     None => ()
   }
   match h.content {
@@ -485,7 +528,50 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
     Some(name) => out.write_string("data file: \{name}\n")
     None => ()
   }
+  match h.keyvals {
+    Some(kvs) =>
+      for kv in kvs {
+        out.write_string(format_keyval_line(kv.0, kv.1))
+        out.write_string("\n")
+      }
+    None => ()
+  }
+  match h.comments {
+    Some(cs) =>
+      for line in cs {
+        check_comment_line(line)
+        out.write_string(line)
+        out.write_string("\n")
+      }
+    None => ()
+  }
   out.to_string()
+}
+
+///| `measurement frame` descriptor: columns delimited by whitespace
+///| (spec §4: vector[i] gives column i of the matrix); no `none`.
+fn format_frame_value(rows : Array[Array[Double]]) -> String raise NrrdError {
+  let out = StringBuilder()
+  let mut first = true
+  for row in rows {
+    if !first {
+      out.write_string(" ")
+    }
+    out.write_string(format_spatial_vec(row, "measurement frame"))
+    first = false
+  }
+  out.to_string()
+}
+
+///| A stored comment line must look like a comment (start with `#`,
+///| spec §1.2) and must not break line structure. Otherwise it is
+///| replayed verbatim — comment content is not re-escaped (it is
+///| inert text), matching the read side which stores the raw line.
+fn check_comment_line(line : String) -> Unit raise NrrdError {
+  if line.is_empty() || char_at(line, 0) != '#' {
+    raise NrrdError("comments: stored comment line must start with '#': '\{line}'")
+  }
+  check_line_value(line, "comments")
 }
 
 ///| Space-separated decimal integers for `sizes` / similar lists.

@@ -398,7 +398,7 @@ test "parse_header enforces the header length budget directly" {
 // ---------------------------------------------------------------------------
 
 test "constructed header validates and decodes without parse_header" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [2],
     type_name: "int16",
@@ -423,7 +423,7 @@ test "constructed header validates and decodes without parse_header" {
 
 test "constructed invalid header is rejected inside decode_data" {
   // labels count != dimension: decode_data must validate independently
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int16",
@@ -470,8 +470,14 @@ test "int64/uint64/block types are explicitly rejected" {
   edge_expect_fail(
     edge_hdr("block", "raw", 1),
     edge_bytes([0]),
-    "not supported",
-    "block",
+    "block size is necessary",
+    "block without block size",
+  )
+  edge_expect_fail(
+    edge_hdr("block", "raw", 1, extra="\nblock size: 3"),
+    edge_bytes([0]),
+    "use decode_block",
+    "block carrier redirect",
   )
 }
 

@@ -30,6 +30,12 @@ fn i64_hdr(
     byte_skip: 0,
     list_filenames: None,
     data_file_subdim: None,
+    block_size: None,
+    centers: None,
+    sample_units: None,
+    measurement_frame: None,
+    keyvals: None,
+    comments: None,
   }
 }
 

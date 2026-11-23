@@ -6,7 +6,11 @@ pub fn ascii_to_bytes(String) -> Bytes raise NrrdError
 
 pub fn assemble_attached(NrrdHeader, Array[Double], budget? : Int32) -> Bytes raise NrrdError
 
+pub fn assemble_attached_blocks(NrrdHeader, Array[Bytes], budget? : Int32) -> Bytes raise NrrdError
+
 pub fn assemble_detached(NrrdHeader, Array[Double], budget? : Int32) -> (Bytes, Bytes) raise NrrdError
+
+pub fn assemble_detached_blocks(NrrdHeader, Array[Bytes], budget? : Int32) -> (Bytes, Bytes) raise NrrdError
 
 pub fn bytes_to_ascii(Bytes) -> String
 
@@ -14,11 +18,15 @@ pub fn crop_data(NrrdData, Array[Int32], Array[Int32], budget? : Int32) -> NrrdD
 
 pub fn crop_meta(NrrdHeader, Array[Int32], Array[Int32]) -> NrrdHeader raise NrrdError
 
+pub fn decode_block(Bytes, NrrdHeader, budget? : Int32) -> Array[Bytes] raise NrrdError
+
 pub fn decode_data(Bytes, NrrdHeader, budget? : Int32) -> Array[Double] raise NrrdError
 
 pub fn decode_int64(Bytes, NrrdHeader, budget? : Int32) -> Array[Int64] raise NrrdError
 
 pub fn decode_uint64(Bytes, NrrdHeader, budget? : Int32) -> Array[UInt64] raise NrrdError
+
+pub fn encode_block(Array[Bytes], NrrdHeader, budget? : Int32) -> Bytes raise NrrdError
 
 pub fn encode_data(Array[Double], NrrdHeader, budget? : Int32) -> Bytes raise NrrdError
 
@@ -98,6 +106,12 @@ pub(all) struct NrrdHeader {
   byte_skip : Int32
   list_filenames : Array[String]?
   data_file_subdim : Int32?
+  block_size : Int32?
+  centers : Array[String]?
+  sample_units : String?
+  measurement_frame : Array[Array[Double]]?
+  keyvals : Array[(String, String)]?
+  comments : Array[String]?
 }
 
 // Type aliases

@@ -28,6 +28,12 @@ pub(all) struct NrrdHeader {
   byte_skip : Int
   list_filenames : Array[String]?
   data_file_subdim : Int?
+  block_size : Int?
+  centers : Array[String]?
+  sample_units : String?
+  measurement_frame : Array[Array[Double]]?
+  keyvals : Array[(String, String)]?
+  comments : Array[String]?
 }
 
 ///| Header text length budget (G2 v2 §7.2). Enforced both at the
@@ -310,6 +316,64 @@ fn parse_directions(s : String) -> Array[Array[Double]?] raise NrrdError {
   out
 }
 
+///| Parse `measurement frame` value: a plain list of vectors, one
+///| per column of the spaceDim-by-spaceDim matrix (spec §4). Unlike
+///| `space directions`, `none` entries are NOT allowed — every
+///| column must be an explicit vector.
+fn parse_measurement_frame(s : String) -> Array[Array[Double]] raise NrrdError {
+  let compact = s.replace_all(old=" ", new="").replace_all(old="\t", new="")
+  let out : Array[Array[Double]] = []
+  let n = compact.length()
+  let mut i = 0
+  while i < n {
+    let c = char_at(compact, i)
+    if c == '(' {
+      let mut r = i
+      while r < n && char_at(compact, r) != ')' {
+        r = r + 1
+      }
+      if r >= n {
+        raise NrrdError("measurement frame: unbalanced paren")
+      }
+      out.push(parse_paren_vec(slice_str(compact, i, r + 1), "measurement frame"))
+      i = r + 1
+    } else {
+      raise NrrdError(
+        "measurement frame: unexpected char '\{c}' ('none' is not allowed here)",
+      )
+    }
+  }
+  out
+}
+
+///| Spec §1.7 minimal escaping, read side: `\n` -> newline,
+///| `\\` -> backslash. Any other backslash sequence is kept
+///| verbatim (backslash + char) — the spec defines no other escape.
+///| Applied to both key and value of key:=value pairs.
+fn unescape_keyval(s : String) -> String {
+  let out = StringBuilder()
+  let n = s.length()
+  let mut i = 0
+  while i < n {
+    let c = char_at(s, i)
+    if c == '\\' && i + 1 < n {
+      let d = char_at(s, i + 1)
+      if d == 'n' {
+        out.write_char('\n')
+        i = i + 2
+        continue
+      } else if d == '\\' {
+        out.write_char('\\')
+        i = i + 2
+        continue
+      }
+    }
+    out.write_char(c)
+    i = i + 1
+  }
+  out.to_string()
+}
+
 ///| Field name normalization: lowercase with spaces removed.
 fn normalize_field_name(s : String) -> String {
   let sb = StringBuilder()
@@ -434,16 +498,25 @@ fn named_space_dimension(name : String) -> Int raise NrrdError {
 ///
 ///| Spatial conditions (unambiguous, G2 v2 §4.3 decision A):
 ///| - illegal: `space` and `space dimension` both present -> reject
-///| - illegal: orientation fields (origin/directions/space units)
-///|   present but neither `space` nor `space dimension` -> reject
+///| - illegal: orientation fields (origin/directions/space units/
+///|   measurement frame) present but neither `space` nor
+///|   `space dimension` -> reject
 ///| - illegal: unknown named space -> reject
 ///| - consistency OF PRESENT optional fields only:
-///|   labels/kinds count == dimension; directions rows == dimension;
-///|   space units count == space dimension; origin length == space
-///|   dimension; non-none direction vectors length == space dimension.
+///|   labels/kinds/centers count == dimension; directions rows ==
+///|   dimension; space units count == space dimension; origin
+///|   length == space dimension; non-none direction vectors length
+///|   == space dimension; measurement frame is spaceDim x spaceDim.
 ///| - NOT errors: missing space units / origin / directions / labels /
-///|   kinds; absent spatial fields entirely (data ops have their own
-///|   policy for incomplete spatial info — decision C).
+///|   kinds / centers / measurement frame; absent spatial fields
+///|   entirely (data ops have their own policy for incomplete
+///|   spatial info — decision C).
+///|
+///| Block conditions (spec §5 "block size"): necessary for type
+///| block and invalid for all other types; must be positive. The
+///| block+ascii combination is rejected ("ascii encoding is not
+///| possible with block type"). Unknown type names are deferred to
+///| the type-support checks (this validator does not judge them).
 pub fn validate_header(h : NrrdHeader) -> Unit raise NrrdError {
   if h.dimension < 1 {
     raise NrrdError("missing or invalid dimension")
@@ -476,6 +549,13 @@ pub fn validate_header(h : NrrdHeader) -> Unit raise NrrdError {
       }
     None => ()
   }
+  match h.centers {
+    Some(cs) =>
+      if cs.length() != h.dimension {
+        raise NrrdError("centers count \{cs.length()} does not match dimension")
+      }
+    None => ()
+  }
   if !h.space_directions.is_empty() && h.space_directions.length() != h.dimension {
     raise NrrdError(
       "space directions count \{h.space_directions.length()} does not match dimension",
@@ -489,7 +569,8 @@ pub fn validate_header(h : NrrdHeader) -> Unit raise NrrdError {
     (None, None) => {
       let has_orient = h.space_origin is Some(_) ||
         !h.space_directions.is_empty() ||
-        h.space_units is Some(_)
+        h.space_units is Some(_) ||
+        h.measurement_frame is Some(_)
       if has_orient {
         raise NrrdError(
           "orientation fields require space or space dimension",
@@ -542,8 +623,69 @@ pub fn validate_header(h : NrrdHeader) -> Unit raise NrrdError {
           None => ()
         }
       }
+      match h.measurement_frame {
+        Some(rows) => {
+          if rows.length() != sd {
+            raise NrrdError(
+              "measurement frame has \{rows.length()} vectors, expected \{sd} (one per column)",
+            )
+          }
+          for row in rows {
+            if row.length() != sd {
+              raise NrrdError(
+                "measurement frame vector length \{row.length()} does not match space dimension \{sd}",
+              )
+            }
+          }
+        }
+        None => ()
+      }
     }
     None => ()
+  }
+  validate_block_fields(h)
+}
+
+///| Block-field legality (spec §5): `block size` is necessary for
+///| type block and invalid for all other types; it must be
+///| positive. The block+ascii combination is impossible ("ascii
+///| encoding is not possible with block type"). Type/encoding names
+///| that do not normalize are left to the caller's support checks.
+fn validate_block_fields(h : NrrdHeader) -> Unit raise NrrdError {
+  let t : String? = try {
+    Some(normalize_type(h.type_name))
+  } catch {
+    NrrdError(_) => None
+  }
+  let e : String? = try {
+    Some(normalize_encoding(h.encoding))
+  } catch {
+    NrrdError(_) => None
+  }
+  match t {
+    Some("block") => {
+      match h.block_size {
+        Some(bs) =>
+          if bs <= 0 {
+            raise NrrdError("block size must be positive, got \{bs}")
+          }
+        None => raise NrrdError(
+          "block size is necessary for type 'block' (spec §5)",
+        )
+      }
+      if e is Some("ascii") {
+        raise NrrdError(
+          "ascii encoding is not possible with block type (spec §5)",
+        )
+      }
+    }
+    Some(_) => match h.block_size {
+      Some(_) => raise NrrdError(
+        "block size is invalid for non-block types (spec §5)",
+      )
+      None => ()
+    }
+    None => () // unknown type name: judged by the type-support checks
   }
 }
 
@@ -587,6 +729,12 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
   let mut byte_skip = 0
   let mut list_filenames : Array[String]? = None
   let mut data_file_subdim : Int? = None
+  let mut block_size : Int? = None
+  let mut centers : Array[String]? = None
+  let mut sample_units : String? = None
+  let mut measurement_frame : Array[Array[Double]]? = None
+  let mut keyvals : Array[(String, String)]? = None
+  let mut comments : Array[String]? = None
   let n = text.length()
   let mut i = 0
   let mut first = true
@@ -624,6 +772,23 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       break
     }
     if line.has_prefix("#") {
+      // Comment line (spec §1.2): the comment string starts at the
+      // first character that is not '#' or a space; zero-length
+      // comment strings are ignored ("should be ignored"). Non-empty
+      // comments are stored as the RAW line (without the line
+      // terminator) so write-back preserves the original bytes of the
+      // comment text; the position within the header is not recorded.
+      let mut c = 0
+      let m_line = line.length()
+      while c < m_line && (char_at(line, c) == '#' || char_at(line, c) == ' ') {
+        c = c + 1
+      }
+      if c < m_line {
+        match comments {
+          Some(arr) => arr.push(line)
+          None => comments = Some([line])
+        }
+      }
       continue
     }
     if collecting_list {
@@ -636,23 +801,65 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       }
       continue
     }
-    let mut colon = -1
+    // key:=value vs field: the pair is delimited by the FIRST ":="
+    // substring on the line (spec §1.2) — the key may itself contain
+    // ':' (only the substring ":=" is banned inside a key). When no
+    // ":=" appears, the line is a field specification split at the
+    // first ':'.
+    let n_line = line.length()
+    let mut kv_at = -1
     let mut k = 0
-    while k < line.length() {
-      if char_at(line, k) == ':' {
-        colon = k
-        k = line.length()
+    while kv_at < 0 && k + 1 < n_line {
+      if char_at(line, k) == ':' && char_at(line, k + 1) == '=' {
+        kv_at = k
       } else {
         k = k + 1
       }
     }
+    if kv_at >= 0 {
+      // custom key:=value pair (spec §1.2 / §1.7): repeats are
+      // allowed and "the value in the last key/value pair is the
+      // only one stored"; minimal escaping is interpreted on read.
+      let raw_key = slice_str(line, 0, kv_at)
+      let raw_val = slice_str(line, kv_at + 2, n_line)
+      if raw_key.is_empty() {
+        raise NrrdError("key:=value: empty key")
+      }
+      let key = unescape_keyval(raw_key)
+      let value = unescape_keyval(raw_val)
+      match keyvals {
+        Some(arr) => {
+          let mut replaced = false
+          let mut idx = 0
+          while idx < arr.length() {
+            if arr[idx].0 == key {
+              arr[idx] = (key, value) // last value wins, first position kept
+              replaced = true
+              idx = arr.length()
+            } else {
+              idx = idx + 1
+            }
+          }
+          if !replaced {
+            arr.push((key, value))
+          }
+        }
+        None => keyvals = Some([(key, value)])
+      }
+      continue
+    }
+    let mut colon = -1
+    let mut k2 = 0
+    while k2 < line.length() {
+      if char_at(line, k2) == ':' {
+        colon = k2
+        k2 = line.length()
+      } else {
+        k2 = k2 + 1
+      }
+    }
     if colon < 0 {
       raise NrrdError("header line without ':': '\{line}'")
-    }
-    if colon + 1 < line.length() && char_at(line, colon + 1) == '=' {
-      continue // custom key:=value pair: repeats ARE allowed (spec §1.2,
-      // last value wins when stored); the field-specification uniqueness
-      // rule below does NOT apply to key:=value lines
     }
     // Field-specification uniqueness (spec §1.2: "Each field specification
     // may appear no more than once in the nrrd header"). Enforced after
@@ -713,7 +920,14 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       "spaceunits" => space_units = Some(parse_quoted_tokens(desc))
       "labels" => labels = Some(parse_quoted_tokens(desc))
       "kinds" => kinds = Some(parse_quoted_tokens(desc))
+      "centerings" => centers = Some(parse_quoted_tokens(desc))
+      "sampleunits" => sample_units = Some(desc)
+      "measurementframe" => measurement_frame = Some(parse_measurement_frame(desc))
       "content" => content = Some(desc)
+      "blocksize" => match parse_int_str(desc) {
+        Some(v) => block_size = Some(v)
+        None => raise NrrdError("block size: cannot parse '\{desc}'")
+      }
       "lineskip" => match parse_int_str(desc) {
         Some(v) => line_skip = v
         None => raise NrrdError("line skip: cannot parse '\{desc}'")
@@ -747,6 +961,12 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
     byte_skip,
     list_filenames,
     data_file_subdim,
+    block_size,
+    centers,
+    sample_units,
+    measurement_frame,
+    keyvals,
+    comments,
   }
   validate_header(h)
   h

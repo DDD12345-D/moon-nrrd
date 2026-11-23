@@ -32,7 +32,7 @@ fn test_header(
   labels~ : Array[String]? = None,
   kinds~ : Array[String]? = None,
 ) -> NrrdHeader {
-  NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: sizes.length(),
     sizes: sizes.copy(),
     type_name: "float64",

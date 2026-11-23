@@ -11,7 +11,7 @@ fn enc_hdr(
   data_file~ : String? = None,
   content~ : String? = None,
 ) -> @moon-nrrd.NrrdHeader {
-  @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [n],
     type_name: t,
@@ -135,7 +135,7 @@ test "format_header minimal raw text is canonical" {
 
 ///| format_header -> parse_header preserves every field.
 test "format_header round-trips through parse_header" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 2,
     sizes: [2, 3],
     type_name: "float",
@@ -194,7 +194,7 @@ test "format_header round-trips through parse_header" {
 ///| Quote escaping per spec (only `\"`) round-trips, and the escape
 ///| sequence is really present in the emitted text.
 test "labels quote is escaped and round-trips" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -224,7 +224,7 @@ test "labels quote is escaped and round-trips" {
 ///| Backslash in quoted strings is rejected (no unambiguous spec
 ///| escape; readers disagree on `\\`).
 test "labels backslash is rejected on write" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -248,7 +248,7 @@ test "labels backslash is rejected on write" {
 
 ///| Newline in labels cannot be a single-line field -> rejected.
 test "labels newline is rejected on write" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -274,7 +274,7 @@ test "labels newline is rejected on write" {
 ///| rejected (edge whitespace would not round-trip: both parsers trim).
 test "content newline and edge whitespace are rejected" {
   let mk = fn(c : String) -> @moon-nrrd.NrrdHeader {
-    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
       dimension: 1,
       sizes: [1],
       type_name: "int8",
@@ -304,7 +304,7 @@ test "content newline and edge whitespace are rejected" {
 ///| the token count or quoting on re-read -> rejected.
 test "kinds whitespace and quote are rejected" {
   let mk = fn(ks : Array[String]) -> @moon-nrrd.NrrdHeader {
-    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
       dimension: 1,
       sizes: [1],
       type_name: "int8",
@@ -331,7 +331,7 @@ test "kinds whitespace and quote are rejected" {
 ///| data file: bare line string; newlines and edge whitespace rejected.
 test "data file newline and edge whitespace are rejected" {
   let mk = fn(name : String) -> @moon-nrrd.NrrdHeader {
-    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
       dimension: 1,
       sizes: [1],
       type_name: "int8",
@@ -364,7 +364,7 @@ test "format_header rejects unsupported and inconsistent fields" {
     endian : String?,
     line_skip : Int,
   ) -> @moon-nrrd.NrrdHeader {
-    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
       dimension: 1,
       sizes: [1],
       type_name: t,
@@ -383,8 +383,40 @@ test "format_header rejects unsupported and inconsistent fields" {
       byte_skip: 0,
     }
   }
-  assert_true(enc_hdr_err(mk("int64", "raw", Some("little"), 0)).contains("Double value carrier"), msg="int64")
-  assert_true(enc_hdr_err(mk("block", "raw", Some("little"), 0)).contains("block"), msg="block")
+  assert_true(enc_hdr_err(mk("int64", "raw", Some("little"), 0)) == "", msg="int64 header is writable text")
+  assert_true(
+    enc_hdr_err(mk("uint64", "raw", Some("little"), 0)) == "",
+    msg="uint64 header is writable text",
+  )
+  assert_true(enc_hdr_err(mk("block", "raw", Some("little"), 0)).contains("block size"), msg="block missing block size")
+  let mk_block = fn(bs : Int?, e : String) -> @moon-nrrd.NrrdHeader {
+    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: bs, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
+      dimension: 1,
+      sizes: [1],
+      type_name: "block",
+      encoding: e,
+      endian: None,
+      data_file: None,
+      space: None,
+      space_dimension: None,
+      space_origin: None,
+      space_directions: [],
+      space_units: None,
+      labels: None,
+      kinds: None,
+      content: None,
+      line_skip: 0,
+      byte_skip: 0,
+    }
+  }
+  assert_true(enc_hdr_err(mk_block(Some(3), "raw")) == "", msg="block with block size is writable")
+  assert_true(enc_hdr_err(mk_block(Some(3), "ascii")).contains("ascii"), msg="block+ascii impossible")
+  assert_true(enc_hdr_err(mk_block(Some(0), "raw")).contains("positive"), msg="zero block size")
+  assert_true(enc_hdr_err(mk_block(Some(-3), "raw")).contains("positive"), msg="negative block size")
+  assert_true(
+    enc_hdr_err(mk_block(None, "raw")).contains("necessary"),
+    msg="block without block size (encode entry)",
+  )
   assert_true(enc_hdr_err(mk("int8", "hex", None, 0)).contains("hex"), msg="hex")
   assert_true(enc_hdr_err(mk("int8", "gzip", None, 0)).contains("gzip"), msg="gzip")
   assert_true(enc_hdr_err(mk("int8", "raw", Some("middle"), 0)).contains("little|big"), msg="endian")
@@ -408,8 +440,8 @@ test "format_keyval_line escapes and guards keys" {
   assert_true(enc_kv_err("type", "x").contains("collides"), msg="type key")
   assert_true(enc_kv_err("Type", "x").contains("collides"), msg="Type key (case fold)")
   assert_true(enc_kv_err("data file", "x").contains("collides"), msg="data file key")
-  assert_true(enc_kv_err("a:b", "x").contains("':'"), msg="colon in key")
-  assert_true(enc_kv_err("a:=b", "x").contains("':'"), msg=":= in key")
+  assert_true(@moon-nrrd.format_keyval_line("a:b", "x") == "a:b:=x", msg="colon in key ok (spec: only ':=' banned)")
+  assert_true(enc_kv_err("a:=b", "x").contains("':='"), msg=":= in key")
   assert_true(enc_kv_err("#c", "x").contains("#"), msg="comment-like key")
   assert_true(enc_kv_err(" k", "x").contains("whitespace"), msg="edge ws key")
   assert_true(enc_kv_err("", "x").contains("empty"), msg="empty key")
@@ -736,7 +768,7 @@ test "encode budget refusal is real" {
 ///| Dimension product overflow is refused before allocating (this
 ///| is the element-side product pre-check).
 test "dimension product overflow is refused" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 2,
     sizes: [65536, 65536],
     type_name: "double",
@@ -762,7 +794,7 @@ test "dimension product overflow is refused" {
 ///| not wrap Int. Reachable only with a raised budget; a tiny values
 ///| array is enough because the check runs before the length check.
 test "raw byte product overflow is refused" {
-  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [536870912], // 2^29
     type_name: "double", // 8 bytes -> 2^32 total
@@ -856,7 +888,7 @@ fn enc_count_sub(hay : String, needle : String) -> Int {
 ///| on supplementary-plane UTF-16 (emoji surrogate pair).
 test "non-ASCII is rejected in every writable string field" {
   let mk_content = fn(c : String) -> @moon-nrrd.NrrdHeader {
-    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
       dimension: 1,
       sizes: [1],
       type_name: "int8",
@@ -893,7 +925,7 @@ test "non-ASCII is rejected in every writable string field" {
     msg="emoji content: \{em}",
   )
   // data file
-  let h_df = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h_df = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -913,7 +945,7 @@ test "non-ASCII is rejected in every writable string field" {
   }
   assert_true(enc_hdr_err(h_df).contains("non-ASCII"), msg="data file")
   // labels (quoted token path)
-  let h_lb = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h_lb = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -933,7 +965,7 @@ test "non-ASCII is rejected in every writable string field" {
   }
   assert_true(enc_hdr_err(h_lb).contains("non-ASCII"), msg="labels")
   // space units (quoted token path)
-  let h_su = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h_su = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -953,7 +985,7 @@ test "non-ASCII is rejected in every writable string field" {
   }
   assert_true(enc_hdr_err(h_su).contains("non-ASCII"), msg="space units")
   // space
-  let h_sp = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h_sp = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -973,7 +1005,7 @@ test "non-ASCII is rejected in every writable string field" {
   }
   assert_true(enc_hdr_err(h_sp).contains("non-ASCII"), msg="space")
   // kinds (bare token path)
-  let h_kd = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h_kd = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",
@@ -1003,7 +1035,7 @@ test "non-ASCII is rejected in every writable string field" {
   )
   // 转义符 policy still holds alongside the ASCII contract:
   // quote is the only escape in quoted tokens; backslash rejected
-  let h_bs = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+  let h_bs = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "int8",

@@ -196,13 +196,17 @@ pub fn crop_meta(
     }
     _ => h.space_origin
   }
-  // build output header: labels/kinds/directions unchanged in count
+  // build output header: labels/kinds/centers/directions unchanged in count
   let new_labels : Array[String]? = match h.labels {
     Some(ls) => Some(ls.copy())
     None => None
   }
   let new_kinds : Array[String]? = match h.kinds {
     Some(ks) => Some(ks.copy())
+    None => None
+  }
+  let new_centers : Array[String]? = match h.centers {
+    Some(cs) => Some(cs.copy())
     None => None
   }
   let new_dirs : Array[Array[Double]?] = h.space_directions.map(fn(d) {
@@ -215,7 +219,25 @@ pub fn crop_meta(
     Some(us) => Some(us.copy())
     None => None
   }
+  let new_frame : Array[Array[Double]]? = match h.measurement_frame {
+    Some(rows) => Some(rows.map(fn(v) { v.copy() }))
+    None => None
+  }
+  let new_keyvals : Array[(String, String)]? = match h.keyvals {
+    Some(kvs) => Some(kvs.copy())
+    None => None
+  }
+  let new_comments : Array[String]? = match h.comments {
+    Some(cs) => Some(cs.copy())
+    None => None
+  }
   NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    block_size: h.block_size,
+    centers: new_centers,
+    sample_units: h.sample_units,
+    measurement_frame: new_frame,
+    keyvals: new_keyvals,
+    comments: new_comments,
     dimension: h.dimension,
     sizes: size.copy(),
     type_name: h.type_name,
@@ -412,6 +434,20 @@ pub fn slice_meta(
     }
     None => None
   }
+  let new_centers : Array[String]? = match h.centers {
+    Some(cs) => {
+      let out = Array::make(cs.length() - 1, "")
+      let mut k = 0
+      for i = 0; i < cs.length(); i = i + 1 {
+        if i != axis {
+          out[k] = cs[i]
+          k = k + 1
+        }
+      }
+      Some(out)
+    }
+    None => None
+  }
   let new_dirs : Array[Array[Double]?] = []
   for i = 0; i < h.space_directions.length(); i = i + 1 {
     if i != axis {
@@ -423,8 +459,24 @@ pub fn slice_meta(
       )
     }
   }
-  // space / space_dimension / space_units: world-component, unchanged
+  // space / space_dimension / space_units / measurement_frame:
+  // world-component, unchanged
   NrrdHeader::{ list_filenames: None, data_file_subdim: None,
+    block_size: h.block_size,
+    centers: new_centers,
+    sample_units: h.sample_units,
+    measurement_frame: match h.measurement_frame {
+      Some(rows) => Some(rows.map(fn(v) { v.copy() }))
+      None => None
+    },
+    keyvals: match h.keyvals {
+      Some(kvs) => Some(kvs.copy())
+      None => None
+    },
+    comments: match h.comments {
+      Some(cs) => Some(cs.copy())
+      None => None
+    },
     dimension: h.dimension - 1,
     sizes: new_sizes,
     type_name: h.type_name,
