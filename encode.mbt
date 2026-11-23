@@ -42,7 +42,7 @@
 ///|   newline/CR/controls are rejected.
 ///| - `kinds` are bare whitespace-separated tokens: whitespace,
 ///|   quotes and controls inside a token are rejected.
-///| - key:=value pairs: see `format_keyval_line` (spec §1.7 escapes
+///| - key:=value pairs: see `format_keyval_line` (spec §1.2 escapes
 ///|   `\n` and `\\` in BOTH key and value; key edge whitespace is
 ///|   preserved as part of the key; keys may share names with
 ///|   standard fields — distinct namespaces). Pairs carried in
@@ -296,7 +296,7 @@ fn format_directions_value(rows : Array[Array[Double]?]) -> String raise NrrdErr
 }
 
 ///| One spec-escaped custom key:=value line (without trailing
-///| newline). Spec §1.7 minimal escaping — writers MUST generate it
+///| newline). Spec §1.2 minimal escaping — writers MUST generate it
 ///| for both key and value: `\n` (backslash-n) for newline, `\\` for
 ///| backslash. Other controls and non-ASCII code points are rejected.
 ///| Per spec §1.2 the key is everything before the first ":=" and
@@ -324,7 +324,7 @@ pub fn format_keyval_line(key : String, value : String) -> String raise NrrdErro
   out.to_string()
 }
 
-///| Spec §1.7 minimal escaping, write side (applied to both key and
+///| Spec §1.2 minimal escaping, write side (applied to both key and
 ///| value): `\\` for backslash, `\n` for newline. Other C0 controls
 ///| and non-ASCII code points are rejected.
 fn escape_keyval_string(s : String, field : String) -> String raise NrrdError {

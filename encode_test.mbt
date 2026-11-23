@@ -423,7 +423,7 @@ test "format_header rejects unsupported and inconsistent fields" {
   assert_true(enc_hdr_err(mk("int8", "raw", Some("little"), 1)).contains("line skip"), msg="skip")
 }
 
-///| key:=value escaping (spec §1.7): `\n` and `\\` must be generated;
+///| key:=value escaping (spec §1.2): `\n` and `\\` must be generated;
 ///| keys that could shadow standard fields are refused.
 test "format_keyval_line escapes and guards keys" {
   assert_true(@moon-nrrd.format_keyval_line("k", "v") == "k:=v", msg="plain")
@@ -447,7 +447,7 @@ test "format_keyval_line escapes and guards keys" {
     msg="data file key allowed",
   )
   assert_true(@moon-nrrd.format_keyval_line("a:b", "x") == "a:b:=x", msg="colon in key ok (spec: only ':=' banned)")
-  // escaped keys round-trip through the §1.7 write side
+  // escaped keys round-trip through the §1.2 write side
   assert_true(@moon-nrrd.format_keyval_line("a\\b", "v") == "a\\\\b:=v", msg="backslash key escaped")
   assert_true(@moon-nrrd.format_keyval_line("a\nb", "v") == "a\\nb:=v", msg="newline key escaped")
   // guards (illegal input / real-newline protection kept)

@@ -22,7 +22,7 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   / ascii 按 token 数）、分片间空格防粘连、缺片/长度/计数错误拒绝。
 - **读侧**：magic 整行严格比对（仅 `NRRD0005`）；标准字段按别名/大小写
   归一后唯一（重复即拒）；`key:=value` 按规范允许重复（后值覆盖），键值
-  按 §1.7 反转义后保存；注释按原始行内容保存（零长度注释行按规范忽略）。
+  按 §1.2 反转义后保存；注释按原始行内容保存（零长度注释行按规范忽略）。
 - **写侧**：`format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached`（无 IO，attached/detached 对称写出）；
   `format_keyval_line` 提供 key:=value 规范转义工具。keyvals 与 comments
@@ -65,7 +65,7 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   **拒绝**（规范无反斜杠转义、pynrrd(shlex) 对 `\\` 折叠——跨实现无法
   安全往返）；换行/控制符拒绝。
 - `kinds` / `centers`：裸 token；token 内空白/引号/控制符拒绝。
-- key:=value（`format_keyval_line`）：键与值均按规范 §1.7 转义 `\n` 与
+- key:=value（`format_keyval_line`）：键与值均按规范 §1.2 转义 `\n` 与
   `\\`；键禁 `:=`（允许 `:`）、禁 `#` 开头（否则读回成注释）；分隔符前
   的首尾空格属于键的一部分、写回保留（规范 §1.2）；标准字段与同名
   自定义键共存（`type:=x` 与 `type: uint8` 互不影响，首个 `:=` 定界）。
@@ -128,7 +128,7 @@ moon run --target js cmd/case-probe
   （规范 §1.5 允许"up to field specification ordering"）；空间向量/
   measurement frame 数值文本规范化为 `x.0` 十进制（如 `(1.0,0.0)`，
   解析值不变）；注释按原文行内容保真但统一置于头部末尾；key:=value
-  转义按 §1.7 重新生成（值语义稳定，原始转义拼写可能规范化）。
+  转义按 §1.2 重新生成（值语义稳定，原始转义拼写可能规范化）。
 
 ## 数据裁剪（crop_data）
 

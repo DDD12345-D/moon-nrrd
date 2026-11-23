@@ -21,7 +21,7 @@ bytes and strings only.
   spec but explicitly rejected here) and block+ascii (impossible per spec §5)
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
   by alias/case and unique (duplicates rejected); `key:=value` custom keys
-  follow the spec (last value wins, §1.7 unescaping on read); comments stored
+  follow the spec (last value wins, §1.2 unescaping on read); comments stored
   as raw lines (zero-length comment strings ignored per spec)
 - **LIST multi-file**: `data file: LIST [subdim]` — per-chunk validation
   (raw byte count / ascii token count), boundary-safe concatenation, missing
@@ -99,7 +99,7 @@ Full suite: `moon test --target js` (303/303);
 - Metadata round-trip is semantic, not raw-byte: canonical field order
   (spec §1.5 allows "up to field specification ordering"), spatial vectors
   printed in normalized `x.0` decimal (parsed values unchanged), comments
-  replayed at header end, key:=value escaping regenerated per §1.7
+  replayed at header end, key:=value escaping regenerated per §1.2
 - Format-sequence multi-file and line/byte skip are explicitly rejected
   (planned)
 - NaN payload/signaling bits are not preserved (semantic nan==nan only)

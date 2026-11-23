@@ -12,7 +12,7 @@
 ///|      of the key per spec §1.2, preserved on write-back)
 ///|   3. type:=demo          -> key "type" coexisting with the
 ///|      standard field `type: uint8` (distinct namespaces)
-///|   4./5. spec-escaped keys (§1.7) round-trip: backslash and
+///|   4./5. spec-escaped keys (§1.2) round-trip: backslash and
 ///|      newline escapes in the KEY as well as the value.
 ///| Illegal-input guards (empty key, ':=' in key, '#' start, real
 ///| CR in strings) are kept.
@@ -119,7 +119,7 @@ test "keyval round trip: standard field and same-name key coexist" {
   assert_true(m == "", msg=m)
 }
 
-// ── spec-escaped keys (§1.7) round trip ──────────────────────────
+// ── spec-escaped keys (§1.2) round trip ──────────────────────────
 
 test "keyval round trip: backslash escape in key" {
   // raw line `a\\b:=v` -> key "a\b"; write-back regenerates `a\\b:=v`

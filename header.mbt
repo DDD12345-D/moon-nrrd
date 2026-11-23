@@ -346,7 +346,7 @@ fn parse_measurement_frame(s : String) -> Array[Array[Double]] raise NrrdError {
   out
 }
 
-///| Spec §1.7 minimal escaping, read side: `\n` -> newline,
+///| Spec §1.2 minimal escaping, read side: `\n` -> newline,
 ///| `\\` -> backslash. Any other backslash sequence is kept
 ///| verbatim (backslash + char) — the spec defines no other escape.
 ///| Applied to both key and value of key:=value pairs.
@@ -817,7 +817,7 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       }
     }
     if kv_at >= 0 {
-      // custom key:=value pair (spec §1.2 / §1.7): repeats are
+      // custom key:=value pair (spec §1.2): repeats are
       // allowed and "the value in the last key/value pair is the
       // only one stored"; minimal escaping is interpreted on read.
       let raw_key = slice_str(line, 0, kv_at)
