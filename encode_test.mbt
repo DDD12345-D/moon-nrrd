@@ -436,16 +436,27 @@ test "format_keyval_line escapes and guards keys" {
     msg="backslash escape",
   )
   assert_true(@moon-nrrd.format_keyval_line("k", "a:b") == "k:=a:b", msg="colon in value ok")
-  // guards
-  assert_true(enc_kv_err("type", "x").contains("collides"), msg="type key")
-  assert_true(enc_kv_err("Type", "x").contains("collides"), msg="Type key (case fold)")
-  assert_true(enc_kv_err("data file", "x").contains("collides"), msg="data file key")
+  // spec §1.2: spaces before ":=" belong to the key (preserved)
+  assert_true(@moon-nrrd.format_keyval_line(" k", "x") == " k:=x", msg="leading ws in key preserved")
+  assert_true(@moon-nrrd.format_keyval_line("k ", "x") == "k :=x", msg="trailing ws in key preserved")
+  // standard fields and same-name custom keys coexist (distinct namespaces)
+  assert_true(@moon-nrrd.format_keyval_line("type", "x") == "type:=x", msg="type key allowed")
+  assert_true(@moon-nrrd.format_keyval_line("Type", "x") == "Type:=x", msg="Type key allowed")
+  assert_true(
+    @moon-nrrd.format_keyval_line("data file", "x") == "data file:=x",
+    msg="data file key allowed",
+  )
   assert_true(@moon-nrrd.format_keyval_line("a:b", "x") == "a:b:=x", msg="colon in key ok (spec: only ':=' banned)")
+  // escaped keys round-trip through the §1.7 write side
+  assert_true(@moon-nrrd.format_keyval_line("a\\b", "v") == "a\\\\b:=v", msg="backslash key escaped")
+  assert_true(@moon-nrrd.format_keyval_line("a\nb", "v") == "a\\nb:=v", msg="newline key escaped")
+  // guards (illegal input / real-newline protection kept)
   assert_true(enc_kv_err("a:=b", "x").contains("':='"), msg=":= in key")
   assert_true(enc_kv_err("#c", "x").contains("#"), msg="comment-like key")
-  assert_true(enc_kv_err(" k", "x").contains("whitespace"), msg="edge ws key")
   assert_true(enc_kv_err("", "x").contains("empty"), msg="empty key")
   assert_true(enc_kv_err("k", "a\rb").contains("control"), msg="CR in value")
+  assert_true(enc_kv_err("k", "a\tb").contains("control"), msg="TAB in value")
+  assert_true(enc_kv_err("a\rb", "x").contains("control"), msg="CR in key")
 }
 
 // ---------------------------------------------------------------------------

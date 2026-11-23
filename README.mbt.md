@@ -28,7 +28,9 @@ bytes and strings only.
   file and size mismatch rejection
 - **Write**: `format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached` (no IO, symmetric attached/detached output, NRRD0005);
-  `format_keyval_line` provides spec-escaped key:=value tooling; keyvals and
+  `format_keyval_line` provides spec-escaped key:=value tooling (key edge
+  whitespace is part of the key and preserved; keys may share names with
+  standard fields — distinct namespaces per spec §1.2); keyvals and
   comments are replayed (comments last, canonical field order — semantic
   round-trip, not raw-byte replay)
 - **Metadata fidelity**: labels / kinds / centers / space units / sample units
@@ -66,12 +68,17 @@ moon test --target js block_test.mbt
 # 4. Case 2: metadata round trip + crop + slice axis mapping (6/6)
 moon test --target js meta_case_test.mbt
 
+# 5. key:=value full-file round-trip regression (7/7)
+#    edge-whitespace keys preserved, standard-field-name keys coexist,
+#    spec-escaped keys/values round-trip
+moon test --target js keyval_test.mbt
+
 # Human-readable evidence report for cases 1 and 2
 moon run --target js cmd/case-probe
 ```
 
-Full suite: `moon test --target js` (296/296);
-`moon test --target wasm` (296/296); `moon check --deny-warn` clean.
+Full suite: `moon test --target js` (303/303);
+`moon test --target wasm` (303/303); `moon check --deny-warn` clean.
 
 ## Planned (not yet implemented)
 

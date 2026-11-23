@@ -66,8 +66,9 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   安全往返）；换行/控制符拒绝。
 - `kinds` / `centers`：裸 token；token 内空白/引号/控制符拒绝。
 - key:=value（`format_keyval_line`）：键与值均按规范 §1.7 转义 `\n` 与
-  `\\`；键禁 `:=`（允许 `:`）、禁 `#` 开头、禁首尾空白、禁与标准字段名
-  碰撞（防回放覆盖已知字段）。
+  `\\`；键禁 `:=`（允许 `:`）、禁 `#` 开头（否则读回成注释）；分隔符前
+  的首尾空格属于键的一部分、写回保留（规范 §1.2）；标准字段与同名
+  自定义键共存（`type:=x` 与 `type: uint8` 互不影响，首个 `:=` 定界）。
 - **unknown `field: desc` 行回放未实现**：NrrdHeader 携带标准字段 +
   keyvals + comments，format_header 只回放这些；未识别字段规格不保留
   （按 G2 §3.5 明确标未支持，阶段计划补全）。
@@ -89,11 +90,15 @@ moon test --target js block_test.mbt
 # 案例 2：元数据往返 + 裁剪 + 切片轴字段对应（6/6）
 moon test --target js meta_case_test.mbt
 
+# 复核追加：key:=value 完整文件往返回归（7/7，键首尾空格/同名键共存/
+# 键值转义；含 source:=demo、`source :=demo`、`type:=demo` 三例）
+moon test --target js keyval_test.mbt
+
 # 两案例可读实测报告（构造、输入、输出、逐项比对、错误消息）
 moon run --target js cmd/case-probe
 ```
 
-全量测试：`moon test --target js`（296/296）；`moon test --target wasm`（296/296）；
+全量测试：`moon test --target js`（303/303）；`moon test --target wasm`（303/303）；
 `moon check --deny-warn` 零告零错。
 
 ## 已知口径边界

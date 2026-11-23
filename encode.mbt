@@ -43,15 +43,15 @@
 ///| - `kinds` are bare whitespace-separated tokens: whitespace,
 ///|   quotes and controls inside a token are rejected.
 ///| - key:=value pairs: see `format_keyval_line` (spec §1.7 escapes
-///|   `\n` and `\\` in BOTH key and value; keys that collide with
-///|   standard field names are rejected so custom pairs cannot
-///|   shadow known fields). Pairs carried in `NrrdHeader.keyvals`
-///|   are replayed by `format_header`; comments carried in
-///|   `NrrdHeader.comments` are replayed verbatim as the last lines
-///|   of the header. Unknown `field: desc` lines are NOT preserved:
-///|   `NrrdHeader` carries the standard fields plus keyvals/comments
-///|   and `format_header` emits only those (no replay of unvalidated
-///|   fields).
+///|   `\n` and `\\` in BOTH key and value; key edge whitespace is
+///|   preserved as part of the key; keys may share names with
+///|   standard fields — distinct namespaces). Pairs carried in
+///|   `NrrdHeader.keyvals` are replayed by `format_header`; comments
+///|   carried in `NrrdHeader.comments` are replayed verbatim as the
+///|   last lines of the header. Unknown `field: desc` lines are NOT
+///|   preserved: `NrrdHeader` carries the standard fields plus
+///|   keyvals/comments and `format_header` emits only those (no
+///|   replay of unvalidated fields).
 
 ///| Allocation budget: refuse to encode more than 2^24 elements.
 fn max_encode_elements() -> Int {
@@ -295,45 +295,27 @@ fn format_directions_value(rows : Array[Array[Double]?]) -> String raise NrrdErr
   out.to_string()
 }
 
-///| Known standard field identifiers (normalized: lowercased, spaces
-///| stripped, alias-collapsed). Used to stop custom key:=value pairs
-///| from shadowing standard fields in readers with last-wins
-///| semantics ("unknown fields must not override known fields").
-fn is_standard_field_id(norm : String) -> Bool {
-  match canonical_field_id(norm) {
-    "dimension" | "sizes" | "type" | "encoding" | "endian" | "datafile" | "space" |
-    "spacedimension" | "spaceorigin" | "spacedirections" | "spaceunits" | "labels" |
-    "kinds" | "content" | "lineskip" | "byteskip" | "min" | "max" | "oldmin" | "oldmax" |
-    "sampleunits" | "units" | "centerings" | "spacings" | "thicknesses" | "axismins" |
-    "axismaxs" | "measurementframe" | "blocksize" => true
-    _ => false
-  }
-}
-
 ///| One spec-escaped custom key:=value line (without trailing
 ///| newline). Spec §1.7 minimal escaping — writers MUST generate it
 ///| for both key and value: `\n` (backslash-n) for newline, `\\` for
-///| backslash. `\r` and other controls are rejected (no escape exists
-///| and they break line structure). The decoded key must not contain
-///| `:=` (readers split at the first `:=`), must not start with `#`
-///| (comment), must not collide with a standard field name, and must
-///| not carry edge whitespace. A key may contain `:` (spec §1.2:
-///| only the substring `:=` is banned inside a key).
+///| backslash. Other controls and non-ASCII code points are rejected.
+///| Per spec §1.2 the key is everything before the first ":=" and
+///| spaces before the delimiter ARE part of the key — edge whitespace
+///| is preserved, not trimmed. A custom key may share a name with a
+///| standard field (`type:=x` coexists with `type: uint8`; the two
+///| namespaces are distinct because the delimiter is `:=`).
+///| Remaining guards: the decoded key must not contain `:=` (it is
+///| the delimiter), must not start with `#` (the line would be read
+///| back as a comment), and must not be empty.
 pub fn format_keyval_line(key : String, value : String) -> String raise NrrdError {
   if key.is_empty() {
     raise NrrdError("key:=value: empty key")
   }
-  check_line_value_trimmed(key, "key:=value key")
   if key.contains(":=") {
     raise NrrdError("key:=value: key must not contain ':='")
   }
   if key.get_char(0) == Some('#') {
     raise NrrdError("key:=value: key must not start with '#' (would be a comment)")
-  }
-  if is_standard_field_id(normalize_field_name(key)) {
-    raise NrrdError(
-      "key:=value: key '\{key}' collides with a standard field name",
-    )
   }
   let out = StringBuilder()
   out.write_string(escape_keyval_string(key, "key:=value key"))
