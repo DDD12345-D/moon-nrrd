@@ -11,20 +11,31 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 - **类型**：int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   经 `Double` 载体；int64 / uint64 经 `decode_int64` / `decode_uint64` /
   `encode_int64` / `encode_uint64`（raw LE/BE + ascii，2^53+1、INT64_MIN/
-  MAX、UINT64_MAX 逐值往返位精确已验证）。
+  MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
+  规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
+  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw 逐字节往返）**。
 - **编码**：raw（little/big endian）、ascii；attached / detached / LIST
-  多文件数据文件。hex / gzip / bzip2 / block、格式序列、line/byte skip
-  显式拒绝（阶段 B 计划）。
+  多文件数据文件。hex / gzip / bzip2（可选压缩，规范允许但本库显式拒绝）、
+  格式序列、line/byte skip 显式拒绝（阶段 B/C 计划）。
+  block + ascii 不兼容（规范 §5），拒绝。
 - **LIST 多文件读取**：`data file: LIST [subdim]`——逐片校验（raw 按字节数
   / ascii 按 token 数）、分片间空格防粘连、缺片/长度/计数错误拒绝。
 - **读侧**：magic 整行严格比对（仅 `NRRD0005`）；标准字段按别名/大小写
-  归一后唯一（重复即拒）；`key:=value` 按规范允许重复（后值覆盖）。
+  归一后唯一（重复即拒）；`key:=value` 按规范允许重复（后值覆盖），键值
+  按 §1.7 反转义后保存；注释按原始行内容保存（零长度注释行按规范忽略）。
 - **写侧**：`format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached`（无 IO，attached/detached 对称写出）；
-  `format_keyval_line` 提供 key:=value 规范转义工具。
+  `format_keyval_line` 提供 key:=value 规范转义工具。keyvals 与 comments
+  随头回放（注释置尾、字段序 canonical；语义往返，非原始字节复刻）。
+- **元数据保真**：labels / kinds / centers / space units / sample units /
+  measurement frame / key:=value / 注释 读入→写回逐项保真（按字段含义；
+  注释按原文行内容）。min/max、old min/old max、spacings、thicknesses、
+  axis mins/axis maxs、units 等其余可选字段暂读入即丢弃（阶段计划补
+  §1.5 保真）。
 - **数据操作**：`crop_data`（保维裁剪）、`slice_data`（降维切片），均携带
   真实值子集、同步更新空间元数据（Double 载体；64 位数据的 crop/slice
-  待做）。
+  待做）。切片对 per-axis 字段（labels/kinds/centers/directions）移除
+  被切轴对应项；sample units / measurement frame 等世界分量字段不变。
 
 ## 写侧值策略（G2 v2 §7.1）
 
@@ -53,29 +64,36 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 - `labels` / `space units`：双引号定界，仅 `\"` 转义（规范 §1.6）；反斜杠
   **拒绝**（规范无反斜杠转义、pynrrd(shlex) 对 `\\` 折叠——跨实现无法
   安全往返）；换行/控制符拒绝。
-- `kinds`：裸 token；token 内空白/引号/控制符拒绝。
-- key:=value（`format_keyval_line`）：按规范转义 `\n` 与 `\\`；键禁 `:`、
-  禁 `#` 开头、禁与标准字段名碰撞（防回放覆盖已知字段）。
-- **unknown 字段与 key:=value 保留（往返回放）未实现**：NrrdHeader 只
-  携带标准字段，format_header 不回放任何未经校验的字段——按 G2 §3.5
-  明确标未支持。
+- `kinds` / `centers`：裸 token；token 内空白/引号/控制符拒绝。
+- key:=value（`format_keyval_line`）：键与值均按规范 §1.7 转义 `\n` 与
+  `\\`；键禁 `:=`（允许 `:`）、禁 `#` 开头、禁首尾空白、禁与标准字段名
+  碰撞（防回放覆盖已知字段）。
+- **unknown `field: desc` 行回放未实现**：NrrdHeader 携带标准字段 +
+  keyvals + comments，format_header 只回放这些；未识别字段规格不保留
+  （按 G2 §3.5 明确标未支持，阶段计划补全）。
 
 ## 已验证范围与复现命令
 
 使用已安装的 MoonBit 工具链，从仓库根目录运行：
 
 ```sh
-# 案例一：LIST 分片重组（raw + ascii，12/12）
-#   覆盖默认 subdim、显式 subdim、slabs、缺片、长度/计数错误、
-#   分片尾无换行、总数正确但单片错配
+# 前轮（0.3.0）案例：LIST 分片重组（raw + ascii，12/12）
 moon test --target js list_test.mbt
 
-# 案例二：int64/uint64 无损读写（20/20）
-#   raw LE/BE + ascii；2^53+1、INT64_MIN、INT64_MAX、UINT64_MAX 逐值往返
+# 前轮（0.3.0）案例：int64/uint64 无损读写（20/20）
 moon test --target js int64_test.mbt
+
+# 案例 1：block 定长往返 + 5 类错误用例（9/9）
+moon test --target js block_test.mbt
+
+# 案例 2：元数据往返 + 裁剪 + 切片轴字段对应（6/6）
+moon test --target js meta_case_test.mbt
+
+# 两案例可读实测报告（构造、输入、输出、逐项比对、错误消息）
+moon run --target js cmd/case-probe
 ```
 
-全量测试：`moon test --target js`（281/281）；`moon test --target wasm`（281/281）；
+全量测试：`moon test --target js`（296/296）；`moon test --target wasm`（296/296）；
 `moon check --deny-warn` 零告零错。
 
 ## 已知口径边界
@@ -101,6 +119,11 @@ moon test --target js int64_test.mbt
 - 读端 `labels` 解析按规范仅识别 `\"` 转义；pynrrd 用 POSIX shlex（会把
   `\\` 折叠）——含反斜杠的 labels 在两实现间可能不一致（写侧拒绝产生
   此类输出）。
+- **元数据往返是语义往返而非字节复刻**：写回字段序为 canonical 序
+  （规范 §1.5 允许"up to field specification ordering"）；空间向量/
+  measurement frame 数值文本规范化为 `x.0` 十进制（如 `(1.0,0.0)`，
+  解析值不变）；注释按原文行内容保真但统一置于头部末尾；key:=value
+  转义按 §1.7 重新生成（值语义稳定，原始转义拼写可能规范化）。
 
 ## 数据裁剪（crop_data）
 
