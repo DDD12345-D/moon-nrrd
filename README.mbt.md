@@ -16,14 +16,15 @@ bytes and strings only.
   **block (standard fixed-size opaque elements, spec §5)** via
   `decode_block` / `encode_block` / `assemble_attached_blocks` /
   `assemble_detached_blocks` (`Array[Bytes]` carrier, raw verbatim bytes)
-- **Encodings**: raw (little/big endian), ascii; attached / detached / LIST
-  multi-file data files. hex / gzip / bzip2 (optional compressions, valid per
+- **Encodings**: raw (little/big endian), ascii; attached / detached data
+  files read+write, LIST multi-file data files read-only (write planned,
+  stage B2). hex / gzip / bzip2 (optional compressions, valid per
   spec but explicitly rejected here) and block+ascii (impossible per spec §5)
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
   by alias/case and unique (duplicates rejected); `key:=value` custom keys
   follow the spec (last value wins, §1.2 unescaping on read); comments stored
   as raw lines (zero-length comment strings ignored per spec)
-- **LIST multi-file**: `data file: LIST [subdim]` — per-chunk validation
+- **LIST multi-file read**: `data file: LIST [subdim]` — per-chunk validation
   (raw byte count / ascii token count), boundary-safe concatenation, missing
   file and size mismatch rejection
 - **Write**: `format_header` / `encode_data` / `assemble_attached` /

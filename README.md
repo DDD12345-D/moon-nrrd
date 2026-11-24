@@ -14,8 +14,9 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
   / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw 逐字节往返）**。
-- **编码**：raw（little/big endian）、ascii；attached / detached / LIST
-  多文件数据文件。hex / gzip / bzip2（可选压缩，规范允许但本库显式拒绝）、
+- **编码**：raw（little/big endian）、ascii；attached / detached 数据文件
+  读写，LIST 多文件数据文件仅读取（写出见阶段 B2 计划）。hex / gzip /
+  bzip2（可选压缩，规范允许但本库显式拒绝）、
   格式序列、line/byte skip 显式拒绝（阶段 B/C 计划）。
   block + ascii 不兼容（规范 §5），拒绝。
 - **LIST 多文件读取**：`data file: LIST [subdim]`——逐片校验（raw 按字节数
