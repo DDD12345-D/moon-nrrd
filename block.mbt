@@ -5,7 +5,7 @@
 ///| endianness of the block type", so no endian is required or
 ///| applied). `block size` is necessary for type block, invalid for
 ///| all other types, and must be positive. ASCII encoding is
-///| impossible with block type (spec §5). Supports raw and hex.
+///| impossible with block type (spec §5). Supports raw, hex, and gzip.
 ///|
 ///| Values are carried as `Array[Bytes]`, one Bytes per element,
 ///| each exactly `block size` bytes long. Linear order follows the
@@ -22,12 +22,12 @@ fn check_block_header(h : NrrdHeader) -> (Int32, Int32) raise NrrdError {
   }
   let e = normalize_encoding(h.encoding)
   match e {
-    "raw" | "hex" => ()
+    "raw" | "hex" | "gzip" => ()
     "ascii" =>
       raise NrrdError(
         "ascii encoding is not possible with block type (spec §5)",
       )
-    _ => check_supported_encoding(e) // gzip/bzip2: explicit rejection
+    _ => check_supported_encoding(e) // bzip2: explicit rejection
   }
   let bs = match h.block_size {
     Some(v) => v
@@ -40,7 +40,7 @@ fn check_block_header(h : NrrdHeader) -> (Int32, Int32) raise NrrdError {
 }
 
 ///| Decode an NRRD payload of type `block` into opaque byte chunks.
-///| Supports raw and hex; every element is exactly the
+///| Supports raw, hex, and gzip; every element is exactly the
 ///| header's block size bytes, copied verbatim. The payload must
 ///| hold at least sizes-product x block-size bytes (spec §5:
 ///| "Knowing the block size allows the NRRD reader to know how many
@@ -115,7 +115,7 @@ fn check_block_element_width(v : Bytes, index : Int, width : Int) -> Unit raise 
 }
 
 ///| Encode opaque byte chunks as an NRRD payload of type `block`
-///| (raw or hex encoding). Every element must be exactly the header's
+///| (raw, hex, or gzip encoding). Every element must be exactly the header's
 ///| block size bytes; elements are concatenated verbatim in file
 ///| order (sizes[0] fastest).
 pub fn encode_block(
@@ -139,9 +139,7 @@ pub fn encode_block(
   }
   let encoding = normalize_encoding(header.encoding)
   let need = count * bs
-  if encoding == "hex" {
-    ignore(hex_output_size(need))
-  }
+  check_byte_encoding_size(need, encoding)
   let out = Array::make(need, b'\x00')
   let mut at = 0
   let mut i = 0

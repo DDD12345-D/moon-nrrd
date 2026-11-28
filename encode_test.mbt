@@ -418,7 +418,7 @@ test "format_header rejects unsupported and inconsistent fields" {
     msg="block without block size (encode entry)",
   )
   assert_true(@moon-nrrd.format_header(mk("int8", "hex", None, 0)).contains("encoding: hex\n"))
-  assert_true(enc_hdr_err(mk("int8", "gzip", None, 0)).contains("gzip"), msg="gzip")
+  assert_true(@moon-nrrd.format_header(mk("int8", "gzip", None, 0)).contains("encoding: gzip\n"))
   assert_true(enc_hdr_err(mk("int8", "raw", Some("middle"), 0)).contains("little|big"), msg="endian")
   assert_true(enc_hdr_err(mk("int8", "raw", Some("little"), -1)).contains("line skip"), msg="negative skip")
   let written = @moon-nrrd.format_header(mk("int8", "raw", Some("little"), 1))

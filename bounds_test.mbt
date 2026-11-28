@@ -482,13 +482,7 @@ test "int64/uint64/block types are explicitly rejected" {
 }
 
 ///|
-test "gzip/bzip2 encodings are explicitly rejected" {
-  edge_expect_fail(
-    edge_hdr("int16", "gzip", 1),
-    edge_bytes([0x1f, 0x8b]),
-    "explicitly rejected",
-    "gzip",
-  )
+test "bzip2 encoding is explicitly rejected" {
   edge_expect_fail(
     edge_hdr("int16", "bzip2", 1),
     edge_bytes([0x42, 0x5a]),

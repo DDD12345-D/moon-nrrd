@@ -382,8 +382,8 @@ fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
     )
   }
   check_supported_encoding(e)
-  if e == "hex" && t != "block" && nrrd_item_size(t) > 1 && h.endian is None {
-    raise NrrdError("hex multi-byte data missing endian field")
+  if (e == "hex" || e == "gzip") && t != "block" && nrrd_item_size(t) > 1 && h.endian is None {
+    raise NrrdError("\{e} multi-byte data missing endian field")
   }
   match h.endian {
     Some(en) => {
@@ -896,7 +896,7 @@ fn ascii_encode_token(d : Double, t : String) -> String raise NrrdError {
 ///| Encode values to an NRRD payload (file order: sizes[0] fastest).
 ///| Validates the header independently of parse_header (callers may
 ///| construct headers directly). `values.length()` must equal the
-///| sizes product. Raw and hex multi-byte data require an explicit endian;
+///| sizes product. Raw, hex, and gzip multi-byte data require an explicit endian;
 ///| ASCII ignores endian. Integers reject non-integral / NaN / inf /
 ///| out-of-range values (G2 v2 §7.1).
 pub fn encode_data(
@@ -928,7 +928,7 @@ pub fn encode_data(
     )
   }
   match e {
-    "raw" | "hex" => {
+    "raw" | "hex" | "gzip" => {
       let item = item_size(t)
       let big = match header.endian {
         Some(en) => match en.to_lower() {
@@ -944,9 +944,7 @@ pub fn encode_data(
         }
       }
       let need = count * item
-      if e == "hex" {
-        ignore(hex_output_size(need))
-      }
+      check_byte_encoding_size(need, e)
       let out : Array[Byte] = Array::make(need, b'\x00')
       let mut i = 0
       while i < count {
@@ -986,12 +984,22 @@ fn concat_bytes(a : Bytes, b : Bytes) -> Bytes raise NrrdError {
 fn single_file_output_payload(h : NrrdHeader, payload : Bytes) -> Bytes raise NrrdError {
   let values = product_count(h.sizes)
   let e = normalize_encoding(h.encoding)
+  let padding = file_padding_size(h, 1)
   if e != "ascii" {
     let kind = normalize_type(h.type_name)
     if kind != "block" && nrrd_item_size(kind) > 1 && h.endian is None {
       raise NrrdError("\{e} multi-byte data missing endian field")
     }
     let expected = raw_file_size(h, values)
+    if e == "gzip" {
+      check_gzip_bytes(expected.to_int64())
+      if h.byte_skip == 0 {
+        decode_gzip_into(payload, expected, 0, exact=true, None)
+        return add_file_padding(payload, h.line_skip, padding)
+      }
+      let raw = decode_gzip_payload(payload, expected, 0, exact=true)
+      return gzip_file_output(raw, h)
+    }
     if e == "hex" {
       ignore(scan_hex(payload, 0, expected, exact=true))
     } else if payload.length() != expected {
@@ -1005,7 +1013,7 @@ fn single_file_output_payload(h : NrrdHeader, payload : Bytes) -> Bytes raise Nr
       raise NrrdError("expected \{values} payload values, got \{actual}")
     }
   }
-  add_file_padding(payload, h.line_skip, file_padding_size(h, 1))
+  add_file_padding(payload, h.line_skip, padding)
 }
 
 ///| Attached NRRD file bytes: header text, the terminating blank

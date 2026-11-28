@@ -11,21 +11,21 @@ bytes and strings only.
 
 - **Types**: int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   via `Double` carrier; int64 / uint64 via native `decode_int64` /
-  `decode_uint64` / `encode_int64` / `encode_uint64` (raw / hex LE/BE + ascii,
+  `decode_uint64` / `encode_int64` / `encode_uint64` (raw / hex / gzip LE/BE + ascii,
   lossless round-trip verified for 2^53+1, INT64_MIN/MAX, UINT64_MAX);
   **block (standard fixed-size opaque elements, spec §5)** via
   `decode_block` / `encode_block` / `assemble_attached_blocks` /
-  `assemble_detached_blocks` (`Array[Bytes]` carrier, verbatim bytes with raw or hex)
-- **Encodings**: raw and hex (little/big endian), and ASCII. The development
+  `assemble_detached_blocks` (`Array[Bytes]` carrier, verbatim bytes with raw, hex, or gzip)
+- **Encodings**: raw, hex, and gzip (little/big endian), and ASCII. The development
   branch reads and writes attached, single-file detached, LIST, and formatted
-  sequence layouts, with per-file line and byte skips. Gzip and bzip2 remain
-  planned. Block elements use raw or hex.
+  sequence layouts, with per-file line and byte skips. Bzip2 remains planned.
+  Block elements use raw, hex, or gzip.
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
   by alias/case and unique (duplicates rejected); `key:=value` custom keys
   follow the spec (last value wins, §1.2 unescaping on read); comments stored
   as raw lines (zero-length comment strings ignored per spec)
 - **Multi-file layouts**: `data file: LIST [subdim]` and
-  `data file: fmt min max step [subdim]`. Shard validation checks raw or hex byte
+  `data file: fmt min max step [subdim]`. Shard validation checks raw, hex, or gzip byte
   lengths and ASCII token counts. The implicit subdim for a 1-D array gives
   one value per file. Teem-style sequences support one `%d` conversion,
   optional decimal width (up to 1024), and `%%`. Expanded filenames are
@@ -115,7 +115,8 @@ then use the corresponding decoder. To write, encode the values and call
 `assemble_multi_file(header, payload)`. The host writes the returned header
 and ordered filename/bytes pairs. The host also owns path resolution.
 
-Skips count LF/CRLF lines, then bytes in each file or attached body.
+Skips count LF/CRLF lines in each file or attached body. In gzip files,
+byte skip counts decompressed bytes. Other supported encodings skip file bytes.
 For raw `byte skip: -1`, the declared data ends at EOF. The multi-file
 reader takes the declared data from each file and ignores positive-offset
 trailers. `reassemble_multi_file_data` and `reassemble_list_data` require
@@ -141,6 +142,20 @@ moon run --target js cmd/probe -- hex-fixtures/hex-u64-big.nrrd hex-fixtures/hex
 `encode_*` returns compact data. `assemble_attached_payload`,
 `assemble_detached_payload`, and `assemble_multi_file` write the
 declared skips with LF and zero padding, capped at 16 MiB per assembly.
+
+Gzip accepts `gzip` and `gz`, writes `gzip`, and checks the CRC-32 and ISIZE
+of every member. Shards are compressed independently. A file's line prefix
+stays outside gzip and its byte prefix goes inside. Concatenated members are
+accepted. File reads discard excess decompressed data after validating it.
+Strict payload APIs reject excess decompressed bytes. Both reject non-member
+bytes after gzip. Retained payload bytes are bounded to 128 MiB across all
+shards, and decoded skip prefixes to 16 MiB. Element budgets still apply.
+
+```sh
+mkdir -p gzip-fixtures
+moon run --target js cmd/multi-file-probe -- gzip-fixtures gzip
+moon run --target js cmd/probe -- gzip-fixtures/gzip-u64-big.nrrd gzip-fixtures/gzip-block-list.nhdr
+```
 
 Double-carrier datasets use `crop_data` and `slice_data`. For native
 elements, use `crop_int64` / `slice_int64`, `crop_uint64` / `slice_uint64`,
@@ -168,7 +183,7 @@ Headers returned by `parse_header` can be used directly or updated with a
 
 - world-coordinate API (`world = origin + Σ idx·dir`)
 - Unknown `field: desc` compatibility policy pending acceptance confirmation
-- gzip / bzip2 optional encodings
+- bzip2 optional encoding
 
 ## Known limitations
 

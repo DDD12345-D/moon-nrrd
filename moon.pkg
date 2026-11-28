@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/compress/gzip",
   "moonbitlang/core/double",
   "moonbitlang/core/string",
 }

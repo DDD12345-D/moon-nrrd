@@ -10,16 +10,16 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 
 - **类型**：int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   经 `Double` 载体；int64 / uint64 经 `decode_int64` / `decode_uint64` /
-  `encode_int64` / `encode_uint64`（raw / hex LE/BE + ascii，2^53+1、INT64_MIN/
+  `encode_int64` / `encode_uint64`（raw / hex / gzip LE/BE + ascii，2^53+1、INT64_MIN/
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
-  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw / hex 逐字节往返）**。
-- **编码与布局**：raw、hex（均支持 little/big endian）和 ASCII。开发分支支持内嵌、
+  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw / hex / gzip 逐字节往返）**。
+- **编码与布局**：raw、hex、gzip（均支持 little/big endian）和 ASCII。开发分支支持内嵌、
   单文件分离、LIST 与格式化文件名序列读写，以及逐文件 line/byte skip。
-  gzip / bzip2 仍在计划中。
+  bzip2 仍在计划中。
   block + ascii 不兼容（规范 §5），拒绝。
 - **多文件**：`data file: LIST [subdim]` 或 `data file: fmt min max step [subdim]`。
-  逐片核对 raw 或 hex 的字节数或 ASCII token 数，分片顺序沿用最快轴约定。
+  逐片核对 raw、hex 或 gzip 的字节数或 ASCII token 数，分片顺序沿用最快轴约定。
   一维数组省略 subdim 时每片一个元素。序列兼容 Teem 的单个 `%d`、
   数字宽度（如 `%03d`）和 `%%`，宽度上限 1024，展开文件名预算 1 MiB。
   LIST 文件名保留首尾空格和行首井号。
@@ -156,10 +156,28 @@ moon run --target js cmd/multi-file-probe -- hex-fixtures hex
 moon run --target js cmd/probe -- hex-fixtures/hex-u64-big.nrrd hex-fixtures/hex-mixed-list.nhdr
 ```
 
+## Gzip 编码
+
+`gzip` 与 `gz` 读作同一编码，写出使用 `gzip`。每个文件各自解压，
+允许串接 gzip member，并校验各 member 的 CRC-32 与 ISIZE。先跳过
+物理文件中的 `line skip` 行，再解压并跳过解压结果开头的 `byte skip`
+个字节。写出时行前缀留在 gzip 外，字节前缀压入各自的 member。
+
+常规文件读取保留声明的数据，校验后丢弃超出的解压字节。
+严格 `decode_*`、分片重组和组装要求解压后的数据长度恰好符合声明。
+压缩流结束后的非 member 字节会报错。所有分片的数据合计上限为 128 MiB，
+读侧解压后跳过的前缀合计上限为 16 MiB，元素预算仍适用。
+
+```sh
+mkdir -p gzip-fixtures
+moon run --target js cmd/multi-file-probe -- gzip-fixtures gzip
+moon run --target js cmd/probe -- gzip-fixtures/gzip-u64-big.nrrd gzip-fixtures/gzip-block-list.nhdr
+```
+
 ## 跳过规则
 
 内嵌从头部终止空行之后起算，分离布局在每个数据文件重新起算。普通跳过先按
-LF 或 CRLF 跳行，再跳字节。raw 的 `byte skip: -1` 按本片的尺寸和类型宽度
+LF 或 CRLF 跳行。gzip 解压后再跳字节，其他当前编码直接跳字节。raw 的 `byte skip: -1` 按本片的尺寸和类型宽度
 从文件末尾定位，line skip 不影响定位。
 
 多文件的 `read_multi_file_data` 只取声明的数据，允许正向定位后的尾部

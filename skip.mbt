@@ -28,8 +28,17 @@ fn file_payload_start(
     }
     return data.length() - raw_bytes
   }
+  let at = skip_file_lines(data, h.line_skip)
+  if h.byte_skip > data.length() - at {
+    raise NrrdError("byte skip exceeds the available bytes after line skip")
+  }
+  at + h.byte_skip
+}
+
+///|
+fn skip_file_lines(data : Bytes, lines : Int) -> Int raise NrrdError {
   let mut at = 0
-  for _ in 0..<h.line_skip {
+  for _ in 0..<lines {
     while at < data.length() && data[at] != b'\n' {
       at += 1
     }
@@ -38,10 +47,7 @@ fn file_payload_start(
     }
     at += 1
   }
-  if h.byte_skip > data.length() - at {
-    raise NrrdError("byte skip exceeds the available bytes after line skip")
-  }
-  at + h.byte_skip
+  at
 }
 
 ///| Multi-file assembly returns a compact payload; its individual

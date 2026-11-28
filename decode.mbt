@@ -1,9 +1,9 @@
 ///| NRRD data payload decoding (G3 read-side).
 ///| Double-carrier types: int8/uint8/int16/uint16/int32/uint32/
-///| float/double over raw and hex (little/big) or ascii, attached or
+///| float/double over raw, hex or gzip (little/big) or ascii, attached or
 ///| detached payloads. int64/uint64 go through decode_int64/
 ///| decode_uint64 (native carriers); block through decode_block
-///| (opaque byte elements). Gzip/bzip2 encodings, LIST-style
+///| (opaque byte elements). Bzip2 encoding, LIST-style
 ///| data files and line/byte skip are handled elsewhere or
 ///| explicitly rejected.
 ///| Values of the Double-carrier types are carried as `Double`
@@ -77,12 +77,12 @@ fn check_supported_type(t : String) -> Unit raise NrrdError {
   }
 }
 
-///| Decode-side encoding policy: raw/ascii/hex pass; everything else
+///| Decode-side encoding policy: raw/ascii/hex/gzip pass; everything else
 ///| is explicitly rejected with a clear message.
 fn check_supported_encoding(e : String) -> Unit raise NrrdError {
   match e {
-    "raw" | "ascii" | "hex" => ()
-    "gzip" | "bzip2" =>
+    "raw" | "ascii" | "hex" | "gzip" => ()
+    "bzip2" =>
       raise NrrdError("encoding '\{e}' is not supported (explicitly rejected)")
     _ => raise NrrdError("unsupported encoding '\{e}'")
   }
@@ -334,7 +334,7 @@ fn decode_numeric_data(
   }
   let data = decode_file_payload(data, header, count, e, exact~)
   match e {
-    "raw" | "hex" => {
+    "raw" | "hex" | "gzip" => {
       let item = item_size(t)
       let big = match header.endian {
         Some(en) => match en.to_lower() {

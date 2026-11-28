@@ -11,28 +11,6 @@ fn hex_nibble(byte : Byte) -> Int32 raise NrrdError {
 }
 
 ///|
-/// Open a hex file at its encoded offset, before interpreting any digits.
-fn decode_file_payload(
-  data : Bytes,
-  h : NrrdHeader,
-  values : Int32,
-  encoding : String,
-  exact~ : Bool,
-) -> Bytes raise NrrdError {
-  if encoding != "hex" {
-    return payload_for_decode(data, h, values)
-  }
-  let count = raw_file_size(h, values)
-  let start = if uses_multi_file_layout(h) {
-    0
-  } else {
-    file_payload_start(data, h, 0)
-  }
-  let (decoded, _) = decode_hex(data, start, count, exact~)
-  decoded
-}
-
-///|
 /// Scan exactly the declared number of byte pairs within one file.
 fn scan_hex(
   data : Bytes,
@@ -99,13 +77,7 @@ fn hex_output_size(count : Int32) -> Int32 raise NrrdError {
 }
 
 ///|
-fn encode_byte_payload(
-  data : Bytes,
-  encoding : String,
-) -> Bytes raise NrrdError {
-  if encoding != "hex" {
-    return data
-  }
+fn encode_hex(data : BytesView) -> Bytes raise NrrdError {
   let digits = b"0123456789abcdef"
   let count = data.length()
   let output = Array::make(hex_output_size(count), b'\n')
