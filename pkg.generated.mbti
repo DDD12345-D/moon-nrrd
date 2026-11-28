@@ -20,9 +20,15 @@ pub fn assemble_multi_file(NrrdHeader, Bytes) -> (Bytes, Array[(String, Bytes)])
 
 pub fn bytes_to_ascii(Bytes) -> String
 
+pub fn crop_block(NrrdHeader, Array[Bytes], Array[Int32], Array[Int32], budget? : Int32) -> (NrrdHeader, Array[Bytes]) raise NrrdError
+
 pub fn crop_data(NrrdData, Array[Int32], Array[Int32], budget? : Int32) -> NrrdData raise NrrdError
 
+pub fn crop_int64(NrrdHeader, Array[Int64], Array[Int32], Array[Int32], budget? : Int32) -> (NrrdHeader, Array[Int64]) raise NrrdError
+
 pub fn crop_meta(NrrdHeader, Array[Int32], Array[Int32]) -> NrrdHeader raise NrrdError
+
+pub fn crop_uint64(NrrdHeader, Array[UInt64], Array[Int32], Array[Int32], budget? : Int32) -> (NrrdHeader, Array[UInt64]) raise NrrdError
 
 pub fn decode_block(Bytes, NrrdHeader, budget? : Int32) -> Array[Bytes] raise NrrdError
 
@@ -86,9 +92,15 @@ pub fn reassemble_list_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
 
 pub fn reassemble_multi_file_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
 
+pub fn slice_block(NrrdHeader, Array[Bytes], Int32, Int32, budget? : Int32) -> (NrrdHeader, Array[Bytes]) raise NrrdError
+
 pub fn slice_data(NrrdData, Int32, Int32, budget? : Int32) -> NrrdData raise NrrdError
 
+pub fn slice_int64(NrrdHeader, Array[Int64], Int32, Int32, budget? : Int32) -> (NrrdHeader, Array[Int64]) raise NrrdError
+
 pub fn slice_meta(NrrdHeader, Int32, Int32) -> NrrdHeader raise NrrdError
+
+pub fn slice_uint64(NrrdHeader, Array[UInt64], Int32, Int32, budget? : Int32) -> (NrrdHeader, Array[UInt64]) raise NrrdError
 
 pub fn split_header_body(Bytes) -> (Bytes, Bytes) raise NrrdError
 

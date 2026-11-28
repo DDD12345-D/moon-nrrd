@@ -79,6 +79,15 @@ pub fn decode_block(
   out
 }
 
+///|
+fn check_block_element_width(v : Bytes, index : Int, width : Int) -> Unit raise NrrdError {
+  if v.length() != width {
+    raise NrrdError(
+      "block element \{index} has length \{v.length()}, expected block size \{width}",
+    )
+  }
+}
+
 ///| Encode opaque byte chunks as an NRRD payload of type `block`
 ///| (raw encoding only). Every element must be exactly the header's
 ///| block size bytes; elements are concatenated verbatim in file
@@ -107,11 +116,7 @@ pub fn encode_block(
   let mut i = 0
   while i < count {
     let v = values[i]
-    if v.length() != bs {
-      raise NrrdError(
-        "block element \{i} has length \{v.length()}, expected block size \{bs}",
-      )
-    }
+    check_block_element_width(v, i, bs)
     let mut k = 0
     while k < bs {
       out[at + k] = v[k]

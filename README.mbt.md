@@ -44,10 +44,9 @@ bytes and strings only.
   (comments by raw line content). min/max, old min/old max, spacings,
   thicknesses, axis mins/axis maxs, units are currently dropped on read
   (§1.5 fidelity planned)
-- **Data ops**: `crop_data` / `crop_meta` (dimension-preserving crop with real
-  value subset, space origin shifted) and `slice_data` / `slice_meta`
-  (dimension-reducing slice with real value subset), both updating spatial
-  metadata consistently (Double-carrier values; 64-bit data ops planned).
+- **Data ops**: Dimension-preserving crops and dimension-reducing slices
+  support Double, native Int64 and UInt64, and fixed-width opaque blocks.
+  Both operations update the shape and space origin.
   Slice removes the sliced axis's per-axis entries (labels/kinds/centers/
   directions); world-component fields (sample units, measurement frame) stay
 - **Write strings are ASCII-only** (v1 contract): non-ASCII code points are
@@ -77,6 +76,12 @@ moon test --target js skip_test.mbt
 moon test --target wasm skip_test.mbt
 mkdir b3-fixtures
 moon run --target js cmd/multi-file-probe -- b3-fixtures skip
+
+# Native 64-bit and block operations, with fixtures for Teem
+moon test --target js typed_data_test.mbt
+moon test --target wasm typed_data_test.mbt
+mkdir b5-fixtures
+moon run --target js cmd/multi-file-probe -- b5-fixtures crop
 
 # 2. int64/uint64 lossless round-trip (20/20) — 0.3.0 round
 moon test --target js int64_test.mbt
@@ -119,10 +124,17 @@ The ASCII `decode_*` payload APIs still check the exact token count.
 `assemble_detached_payload`, and `assemble_multi_file` write the
 declared skips with LF and zero padding, capped at 16 MiB per assembly.
 
+Double-carrier datasets use `crop_data` and `slice_data`. For native
+elements, use `crop_int64` / `slice_int64`, `crop_uint64` / `slice_uint64`,
+or `crop_block` / `slice_block`. These APIs accept a header and a value
+array in first-axis-fastest order, then return the transformed header and
+the selected values. Block operations select whole blocks. Cropping or
+slicing a multi-file dataset clears the source shard layout in the output
+header.
+
 ## Planned (not yet implemented)
 
 - world-coordinate API (`world = origin + Σ idx·dir`)
-- 64-bit integer data ops (`crop_data` / `slice_data` on Int64/UInt64 arrays)
 - unknown `field: desc` line preservation; §1.5 fidelity for min/max,
   old min/old max, spacings, thicknesses, axis mins/axis maxs, units
 - hex / gzip / bzip2 optional encodings

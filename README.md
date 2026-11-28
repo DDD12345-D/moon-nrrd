@@ -35,10 +35,9 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   注释按原文行内容）。min/max、old min/old max、spacings、thicknesses、
   axis mins/axis maxs、units 等其余可选字段暂读入即丢弃（阶段计划补
   §1.5 保真）。
-- **数据操作**：`crop_data`（保维裁剪）、`slice_data`（降维切片），均携带
-  真实值子集、同步更新空间元数据（Double 载体；64 位数据的 crop/slice
-  待做）。切片对 per-axis 字段（labels/kinds/centers/directions）移除
-  被切轴对应项；sample units / measurement frame 等世界分量字段不变。
+- **数据操作**：保维裁剪与降维切片支持 Double、Int64、UInt64 和定长
+  block。同步更新尺寸和空间原点。切片移除 labels、kinds、centers 和
+  directions 中被切轴的项，保留适用的世界坐标字段。
 
 ## 写侧值策略（G2 v2 §7.1）
 
@@ -98,6 +97,12 @@ moon test --target js skip_test.mbt
 moon test --target wasm skip_test.mbt
 mkdir b3-fixtures
 moon run --target js cmd/multi-file-probe -- b3-fixtures skip
+
+# 64 位整数和定长 block 裁切，以及独立读回样本
+moon test --target js typed_data_test.mbt
+moon test --target wasm typed_data_test.mbt
+mkdir b5-fixtures
+moon run --target js cmd/multi-file-probe -- b5-fixtures crop
 
 # 前轮（0.3.0）案例：int64/uint64 无损读写（20/20）
 moon test --target js int64_test.mbt
@@ -163,8 +168,6 @@ LF 或 CRLF 跳行，再跳字节。raw 的 `byte skip: -1` 按本片的尺寸�
   字节。512 MiB 输入上限是宿主建议值，不是 wasm 安全证明。
 - **写侧只生成 NRRD0005**；detached 文件名由宿主指定，核心仅回写
   `data file` 声明，路径安全与"名实一致"是宿主责任。
-- **64 位整型的 crop_data/slice_data 待做**：NrrdData 当前仅携带
-  `Array[Double]`；64 位数据裁剪/切片需扩展载体（读写已验证无损）。
 - 读端 `labels` 解析按规范仅识别 `\"` 转义；pynrrd 用 POSIX shlex（会把
   `\\` 折叠）——含反斜杠的 labels 在两实现间可能不一致（写侧拒绝产生
   此类输出）。
@@ -208,6 +211,20 @@ let result = slice_data(d, 0, 1)
 - 删除 sizes/labels/kinds/directions 对应轴项；space/space_dimension/space_units 不随数组轴删除。
 - 1D 切成 0D 明确拒绝；无空间信息可操作；部分空间信息拒绝。
 - 完整示例：`cmd/slice-probe/`（含 pynrrd 外部读回）。
+
+## 64 位整数与定长块裁切
+
+`crop_int64` / `slice_int64` 接受 `Array[Int64]`，无符号类型用
+`crop_uint64` / `slice_uint64`，定长 block 用 `crop_block` /
+`slice_block`。这些入口接受头部和按轴 0 最快顺序排列的值，返回
+`(新头部, 新值数组)`。整数贯穿原生载体，block 以完整字节块为单位选取。
+从 LIST 或序列裁切后，输出头部移除源分片布局，宿主可直接写为内嵌文件。
+
+~~~moonbit
+let values = read_int64(body, header)
+let (cropped, cropped_values) = crop_int64(header, values, [1, 1], [2, 2])
+let file = assemble_attached_payload(cropped, encode_int64(cropped_values, cropped))
+~~~
 
 ## 测试
 

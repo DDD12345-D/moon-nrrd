@@ -257,85 +257,91 @@ pub fn crop_meta(
   }
 }
 
-///| Crop a dataset (dimension-preserving): extract a value subset
-///| with the given per-axis start and size, updating the header
-///| sizes and space_origin accordingly.
 ///|
-///| Value subset uses first-axis-fastest linear indexing:
-///| in_stride[0] = 1, in_stride[i] = in_stride[i-1] * sizes[i-1].
-///| For each output linear position, decode to output coordinates,
-///| add start, then compute the input linear index via strides.
+fn check_data_count(h : NrrdHeader, input_count : Int) -> Int raise NrrdError {
+  validate_header(h)
+  let expected = data_product(h.sizes)
+  if input_count != expected {
+    raise NrrdError(
+      "values count \{input_count} does not match product of sizes \{expected}",
+    )
+  }
+  expected
+}
+
 ///|
-///| The input NrrdData and its arrays are never mutated.
+fn check_selection_budget(
+  operation : String,
+  input_count : Int,
+  out_count : Int,
+  budget : Int,
+) -> Unit raise NrrdError {
+  if budget <= 0 {
+    raise NrrdError("budget must be positive, got \{budget}")
+  }
+  if out_count > budget {
+    raise NrrdError(
+      "refusing to \{operation} to \{out_count} elements; budget is \{budget}",
+    )
+  }
+  if input_count.to_int64() + out_count.to_int64() > budget.to_int64() * 2L {
+    raise NrrdError("input(\{input_count}) + output(\{out_count}) exceeds 2x budget")
+  }
+}
+
+///| Copy one rectangular selection in first-axis-fastest order.
+///| A slice selects an extent of one on its fixed axis.
+fn[T] select_elements(
+  values : Array[T],
+  input_sizes : Array[Int],
+  start : Array[Int],
+  size : Array[Int],
+  out_count : Int,
+) -> Array[T] {
+  let dim = input_sizes.length()
+  let stride = Array::make(dim, 1)
+  for ax in 1..<dim {
+    stride[ax] = stride[ax - 1] * input_sizes[ax - 1]
+  }
+  Array::makei(out_count, output_index => {
+    let mut remaining = output_index
+    let mut input_index = 0
+    for ax in 0..<dim {
+      let coordinate = remaining % size[ax]
+      remaining = remaining / size[ax]
+      input_index += (start[ax] + coordinate) * stride[ax]
+    }
+    values[input_index]
+  })
+}
+
+///|
+fn[T] crop_elements(
+  h : NrrdHeader,
+  values : Array[T],
+  start : Array[Int],
+  size : Array[Int],
+  budget : Int,
+) -> (NrrdHeader, Array[T]) raise NrrdError {
+  let input_count = check_data_count(h, values.length())
+  validate_crop_params(h, start, size)
+  ignore(effective_space_dim(h))
+  let out_count = data_product(size)
+  check_selection_budget("crop", input_count, out_count, budget)
+  let header = crop_meta(h, start, size)
+  (header, select_elements(values, h.sizes, start, size, out_count))
+}
+
+///| Crop a Double-carrier dataset in first-axis-fastest order.
+///| Updates sizes and space origin and leaves the input unchanged.
 pub fn crop_data(
   d : NrrdData,
   start : Array[Int],
   size : Array[Int],
   budget~ : Int = max_data_elements(),
 ) -> NrrdData raise NrrdError {
-  // 1. validate header independently
-  validate_header(d.header)
-  // 2. entry shape check: values count must match product of sizes
-  let expected = data_product(d.header.sizes)
-  if d.values.length() != expected {
-    raise NrrdError(
-      "values count \{d.values.length()} does not match product of sizes \{expected}",
-    )
-  }
-  // 3. validate crop params (overflow-safe)
-  validate_crop_params(d.header, start, size)
-  // 4. validate space consistency (raises on partial/inconsistent)
-  let _sd = effective_space_dim(d.header)
-  // 5. compute output element count with overflow-safe product
-  let out_count = data_product(size)
-  // 6. budget must be positive
-  if budget <= 0 {
-    raise NrrdError("budget must be positive, got \{budget}")
-  }
-  // budget check before allocation
-  if out_count > budget {
-    raise NrrdError(
-      "refusing to crop to \{out_count} elements; budget is \{budget}",
-    )
-  }
-  // overflow-safe coexist check: input + output <= 2 * budget
-  // use Int64 intermediate to avoid Int32 overflow in budget * 2
-  let total64 = d.values.length().to_int64() + out_count.to_int64()
-  let limit64 = budget.to_int64() * 2L
-  if total64 > limit64 {
-    raise NrrdError(
-      "input(\{d.values.length()}) + output(\{out_count}) exceeds 2x budget",
-    )
-  }
-  // 7. compute input strides (first-axis-fastest)
-  let dim = d.header.dimension
-  let in_stride = Array::make(dim, 1)
-  for i = 1; i < dim; i = i + 1 {
-    in_stride[i] = in_stride[i - 1] * d.header.sizes[i - 1]
-  }
-  // 8. extract value subset
-  let out_values = Array::make(out_count, 0.0)
-  // decode each output linear index to coordinates, offset by start
-  for out_idx = 0; out_idx < out_count; out_idx = out_idx + 1 {
-    let mut rem = out_idx
-    let mut in_idx = 0
-    for ax = 0; ax < dim; ax = ax + 1 {
-      let coord = rem % size[ax]
-      rem = rem / size[ax]
-      in_idx = in_idx + (coord + start[ax]) * in_stride[ax]
-    }
-    out_values[out_idx] = d.values[in_idx]
-  }
-  // 9. compute new header (reuses crop_meta)
-  let new_header = crop_meta(d.header, start, size)
-  // 10. verify output shape invariant
-  let verify = data_product(new_header.sizes)
-  if out_values.length() != verify {
-    raise NrrdError(
-      "output values \{out_values.length()} does not match new sizes product \{verify}",
-    )
-  }
-  NrrdData::{ header: new_header, values: out_values }
+  let (header, values) = crop_elements(d.header, d.values, start, size, budget)
+  { header, values }
 }
 
 ///| Validate slice axis+index against a header without touching values.
@@ -499,90 +505,35 @@ pub fn slice_meta(
   }
 }
 
-///| Slice a dataset (dimension-reducing): fix one axis at `index`
-///| and remove that array axis.  Remaining axes keep their relative
-///| order with sizes[0] fastest.  Real value subset extraction via
-///| first-axis-fastest stride mapping.
 ///|
-///| The input NrrdData and its arrays are never mutated.
+fn[T] slice_elements(
+  h : NrrdHeader,
+  values : Array[T],
+  axis : Int,
+  index : Int,
+  budget : Int,
+) -> (NrrdHeader, Array[T]) raise NrrdError {
+  let input_count = check_data_count(h, values.length())
+  validate_slice_params(h, axis, index)
+  ignore(effective_space_dim(h))
+  let out_count = input_count / h.sizes[axis]
+  check_selection_budget("slice", input_count, out_count, budget)
+  let header = slice_meta(h, axis, index)
+  let start = Array::make(h.dimension, 0)
+  start[axis] = index
+  let size = h.sizes.copy()
+  size[axis] = 1
+  (header, select_elements(values, h.sizes, start, size, out_count))
+}
+
+///| Fix one axis of a Double-carrier dataset and remove that axis.
+///| Remaining axes keep their relative order. The input is unchanged.
 pub fn slice_data(
   d : NrrdData,
   axis : Int,
   index : Int,
   budget~ : Int = max_data_elements(),
 ) -> NrrdData raise NrrdError {
-  // 1. validate header independently
-  validate_header(d.header)
-  // 2. entry shape check: values count must match product of sizes
-  let expected = data_product(d.header.sizes)
-  if d.values.length() != expected {
-    raise NrrdError(
-      "values count \{d.values.length()} does not match product of sizes \{expected}",
-    )
-  }
-  // 3. validate slice params (0D reject, axis/index bounds)
-  validate_slice_params(d.header, axis, index)
-  // 4. validate space consistency (raises on partial/inconsistent)
-  let _sd = effective_space_dim(d.header)
-  // 5. compute output sizes and element count
-  let dim = d.header.dimension
-  let out_sizes : Array[Int] = []
-  for i = 0; i < dim; i = i + 1 {
-    if i != axis {
-      out_sizes.push(d.header.sizes[i])
-    }
-  }
-  let out_count = data_product(out_sizes)
-  // 6. budget must be positive
-  if budget <= 0 {
-    raise NrrdError("budget must be positive, got \{budget}")
-  }
-  if out_count > budget {
-    raise NrrdError(
-      "refusing to slice to \{out_count} elements; budget is \{budget}",
-    )
-  }
-  // overflow-safe coexist check: input + output <= 2 * budget
-  let total64 = d.values.length().to_int64() + out_count.to_int64()
-  let limit64 = budget.to_int64() * 2L
-  if total64 > limit64 {
-    raise NrrdError(
-      "input(\{d.values.length()}) + output(\{out_count}) exceeds 2x budget",
-    )
-  }
-  // 7. compute input strides (first-axis-fastest)
-  let in_stride = Array::make(dim, 1)
-  for i = 1; i < dim; i = i + 1 {
-    in_stride[i] = in_stride[i - 1] * d.header.sizes[i - 1]
-  }
-  // precompute the base offset contributed by the fixed axis
-  let base_offset = index * in_stride[axis]
-  // 8. extract value subset
-  // For each output linear index, decode to output coords (out_sizes),
-  // then map to input coords by inserting `index` at position `axis`,
-  // then compute input linear index via in_stride.
-  let out_values = Array::make(out_count, 0.0)
-  let out_dim = dim - 1
-  for out_idx = 0; out_idx < out_count; out_idx = out_idx + 1 {
-    let mut rem = out_idx
-    let mut in_idx = base_offset
-    for ax = 0; ax < out_dim; ax = ax + 1 {
-      let coord = rem % out_sizes[ax]
-      rem = rem / out_sizes[ax]
-      // map output axis ax to input axis (ax if ax < axis, else ax+1)
-      let in_ax = if ax < axis { ax } else { ax + 1 }
-      in_idx = in_idx + coord * in_stride[in_ax]
-    }
-    out_values[out_idx] = d.values[in_idx]
-  }
-  // 9. compute new header (reuses slice_meta)
-  let new_header = slice_meta(d.header, axis, index)
-  // 10. verify output shape invariant
-  let verify = data_product(new_header.sizes)
-  if out_values.length() != verify {
-    raise NrrdError(
-      "output values \{out_values.length()} does not match new sizes product \{verify}",
-    )
-  }
-  NrrdData::{ header: new_header, values: out_values }
+  let (header, values) = slice_elements(d.header, d.values, axis, index, budget)
+  { header, values }
 }
