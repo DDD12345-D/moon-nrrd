@@ -238,6 +238,7 @@ pub fn crop_meta(
     measurement_frame: new_frame,
     keyvals: new_keyvals,
     comments: new_comments,
+    metadata: crop_standard_metadata(h, start, size),
     dimension: h.dimension,
     sizes: size.copy(),
     type_name: h.type_name,
@@ -483,6 +484,7 @@ pub fn slice_meta(
       Some(cs) => Some(cs.copy())
       None => None
     },
+    metadata: slice_standard_metadata(h, axis),
     dimension: h.dimension - 1,
     sizes: new_sizes,
     type_name: h.type_name,

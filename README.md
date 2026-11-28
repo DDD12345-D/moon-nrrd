@@ -32,9 +32,8 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   随头回放（普通头部注释置尾，LIST 头部注释放在清单前。字段含义语义往返）。
 - **元数据保真**：labels / kinds / centers / space units / sample units /
   measurement frame / key:=value / 注释 读入→写回逐项保真（按字段含义；
-  注释按原文行内容）。min/max、old min/old max、spacings、thicknesses、
-  axis mins/axis maxs、units 等其余可选字段暂读入即丢弃（阶段计划补
-  §1.5 保真）。
+  注释按原文行内容）。开发版的 `NrrdHeader.metadata` 还保留 min/max、
+  old min/old max、spacings、thicknesses、axis mins/axis maxs 与 units。
 - **数据操作**：保维裁剪与降维切片支持 Double、Int64、UInt64 和定长
   block。同步更新尺寸和空间原点。切片移除 labels、kinds、centers 和
   directions 中被切轴的项，保留适用的世界坐标字段。
@@ -103,6 +102,12 @@ moon test --target js typed_data_test.mbt
 moon test --target wasm typed_data_test.mbt
 mkdir b5-fixtures
 moon run --target js cmd/multi-file-probe -- b5-fixtures crop
+
+# 标准元数据，包含裁掉极值和逐轴元数据两组样本
+moon test --target js metadata_test.mbt
+moon test --target wasm metadata_test.mbt
+mkdir d-fixtures
+moon run --target js cmd/multi-file-probe -- d-fixtures metadata
 
 # 前轮（0.3.0）案例：int64/uint64 无损读写（20/20）
 moon test --target js int64_test.mbt
@@ -176,6 +181,23 @@ LF 或 CRLF 跳行，再跳字节。raw 的 `byte skip: -1` 按本片的尺寸�
   measurement frame 数值文本规范化为 `x.0` 十进制（如 `(1.0,0.0)`，
   解析值不变）；注释按原文行内容保真但统一置于头部末尾；key:=value
   转义按 §1.2 重新生成（值语义稳定，原始转义拼写可能规范化）。
+
+## 标准元数据
+
+`NrrdHeader.metadata` 为可选的 `NrrdMetadata`。缺席的字段保持缺席。
+逐轴数值列表里的 `None` 表示未知轴项，写回为 `nan`，显式全未知的列表也可
+保留。标量 `nan` 归为缺席。带有效方向的轴使用世界坐标系，已知 spacings、
+端点和非空逐轴 units 只能用于没有方向的轴。thicknesses 可与方向共存。
+
+裁剪和切片省略旧的当前 min/max，保留 old min/old max。裁剪保留间距和厚度，
+按 node 的 `N−1` 个区间或 cell 的 `N` 个区间推导两端。单侧端点可按给定
+间距平移。原本未知的端点保持未知，移动但无法推导的端点写成 `nan`，未移动的
+端点照原值保留。切片删除对应轴的 spacings、thicknesses、端点和 units，
+space units 仍按世界坐标分量保留。
+
+已有直接构造 `NrrdHeader::{…}` 的代码需增加 `metadata: None`。
+`moon run --target js cmd/crop-example` 可运行此迁移例。也可从 `parse_header`
+得到头部，从 `NrrdMetadata::empty()` 更新需要的字段，再写入 `metadata`。
 
 ## 数据裁剪（crop_data）
 

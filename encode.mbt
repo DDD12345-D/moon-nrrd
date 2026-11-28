@@ -164,11 +164,13 @@ fn check_line_value_trimmed(s : String, field : String) -> Unit raise NrrdError 
   }
 }
 
-///| One quote-delimited token (labels / space units). Spec §1.6:
-///| `"` is escaped as `\"` and that is the ONLY escape; backslash
-///| has no spec escape, so it is rejected here to stay unambiguous
-///| across readers (see module doc).
-fn format_quoted_token(s : String, field : String) -> String raise NrrdError {
+///| Encode a quoted token. NRRD escapes embedded quotes. For axis
+///| units, a non-final backslash is literal.
+fn format_quoted_token(
+  s : String,
+  field : String,
+  allow_backslash~ : Bool,
+) -> String raise NrrdError {
   let out = StringBuilder()
   out.write_string("\"")
   let mut i = 0
@@ -183,10 +185,12 @@ fn format_quoted_token(s : String, field : String) -> String raise NrrdError {
         }
         if c == '"' {
           out.write_string("\\\"")
-        } else if c == '\\' {
+        } else if c == '\\' && !allow_backslash {
           raise NrrdError(
             "\{field}: backslash in string has no spec escape and would not round-trip safely",
           )
+        } else if c == '\\' && i + 1 == s.length() {
+          raise NrrdError("\{field}: a final backslash would escape the closing quote")
         } else if v < 32 {
           raise NrrdError(
             "\{field}: control character \{v.to_string()} in string is not representable",
@@ -207,14 +211,18 @@ fn format_quoted_token(s : String, field : String) -> String raise NrrdError {
 
 ///| Quote-delimited string list: `"a" "b"` (tokens delimited by a
 ///| single space, per spec §4/§6).
-fn format_quoted_list(ss : Array[String], field : String) -> String raise NrrdError {
+fn format_quoted_list(
+  ss : Array[String],
+  field : String,
+  allow_backslash~ : Bool = false,
+) -> String raise NrrdError {
   let out = StringBuilder()
   let mut first = true
   for s in ss {
     if !first {
       out.write_string(" ")
     }
-    out.write_string(format_quoted_token(s, field))
+    out.write_string(format_quoted_token(s, field, allow_backslash~))
     first = false
   }
   out.to_string()
@@ -504,6 +512,9 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
       out.write_string("sample units: \{su}\n")
     }
     None => ()
+  }
+  if h.metadata is Some(metadata) {
+    write_metadata(out, metadata)
   }
   match h.content {
     Some(c) => out.write_string("content: \{c}\n")

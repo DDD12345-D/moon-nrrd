@@ -34,6 +34,7 @@ pub(all) struct NrrdHeader {
   measurement_frame : Array[Array[Double]]?
   keyvals : Array[(String, String)]?
   comments : Array[String]?
+  metadata : NrrdMetadata?
 }
 
 ///| Header text length budget (G2 v2 §7.2). Enforced both at the
@@ -216,9 +217,9 @@ fn split_ws_tokens(s : String) -> Array[String] {
 ///| a literal backslash. NOTE: pynrrd lexes quoted lists with POSIX
 ///| shlex rules, where `\\` collapses to one backslash; files whose
 ///| labels contain backslashes may therefore differ between readers.
-///| The write path rejects backslashes in quoted strings (see
-///| encode.mbt) so its output is unambiguous for every reader.
-fn parse_quoted_tokens(s : String) -> Array[String] {
+///| The existing labels and space-units writer rejects literal
+///| backslashes to retain compatibility with that reference reader.
+fn parse_quoted_tokens(s : String, require_quotes~ : Bool = false) -> Array[String] raise NrrdError {
   let out : Array[String] = []
   let n = s.length()
   let mut i = 0
@@ -246,8 +247,14 @@ fn parse_quoted_tokens(s : String) -> Array[String] {
           i = i + 1
         }
       }
+      if require_quotes && (!closed || (i < n && !is_ws(char_at(s, i)))) {
+        raise NrrdError("units: expected a closed quoted string followed by whitespace or end")
+      }
       out.push(buf.to_string())
     } else {
+      if require_quotes {
+        raise NrrdError("units: expected a quoted string")
+      }
       let start = i
       while i < n && !is_ws(char_at(s, i)) {
         i = i + 1
@@ -645,6 +652,9 @@ pub fn validate_header(h : NrrdHeader) -> Unit raise NrrdError {
     None => ()
   }
   validate_block_fields(h)
+  if h.metadata is Some(metadata) {
+    validate_metadata(h, metadata)
+  }
 }
 
 ///| Block-field legality (spec §5): `block size` is necessary for
@@ -735,6 +745,7 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
   let mut measurement_frame : Array[Array[Double]]? = None
   let mut keyvals : Array[(String, String)]? = None
   let mut comments : Array[String]? = None
+  let mut metadata = NrrdMetadata::empty()
   let n = text.length()
   let mut i = 0
   let mut first = true
@@ -916,6 +927,15 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       "spaceorigin" => space_origin = Some(parse_paren_vec(desc, "space origin"))
       "spacedirections" => space_directions = parse_directions(desc)
       "spaceunits" => space_units = Some(parse_quoted_tokens(desc))
+      "min" => metadata = { ..metadata, min: parse_metadata_number(desc, "min") }
+      "max" => metadata = { ..metadata, max: parse_metadata_number(desc, "max") }
+      "oldmin" => metadata = { ..metadata, old_min: parse_metadata_number(desc, "old min") }
+      "oldmax" => metadata = { ..metadata, old_max: parse_metadata_number(desc, "old max") }
+      "spacings" => metadata = { ..metadata, spacings: Some(parse_axis_numbers(desc, "spacings")) }
+      "thicknesses" => metadata = { ..metadata, thicknesses: Some(parse_axis_numbers(desc, "thicknesses")) }
+      "axismins" => metadata = { ..metadata, axis_mins: Some(parse_axis_numbers(desc, "axis mins")) }
+      "axismaxs" => metadata = { ..metadata, axis_maxs: Some(parse_axis_numbers(desc, "axis maxs")) }
+      "units" => metadata = { ..metadata, units: Some(parse_quoted_tokens(desc, require_quotes=true)) }
       "labels" => labels = Some(parse_quoted_tokens(desc))
       "kinds" => kinds = Some(parse_quoted_tokens(desc))
       "centerings" => centers = Some(parse_quoted_tokens(desc))
@@ -965,6 +985,7 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
     measurement_frame,
     keyvals,
     comments,
+    metadata: metadata_if_present(metadata),
   }
   validate_header(h)
   if file_sequence_for_header(h) is Some(sequence) {

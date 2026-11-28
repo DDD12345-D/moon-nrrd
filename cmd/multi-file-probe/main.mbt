@@ -1,6 +1,6 @@
 ///| Generate synthetic detached NRRD fixtures for independent readers.
 
-///| Usage: moon run --target js cmd/multi-file-probe -- <output-directory> [skip|crop]
+///| Usage: moon run --target js cmd/multi-file-probe -- <output-directory> [skip|crop|metadata]
 
 ///|
 extern "js" fn set_exit_code(code : Int32) -> Unit =
@@ -123,6 +123,7 @@ fn generate_mode(directory : String, mode : String?) -> Unit raise {
   match mode {
     Some("skip") => generate_skips(directory)
     Some("crop") => generate_typed_crops(directory)
+    Some("metadata") => generate_standard_metadata(directory)
     _ => generate(directory)
   }
 }
@@ -133,7 +134,8 @@ fn main {
   match (args.get(2), args.get(3)) {
     (Some(directory), mode) if mode is None ||
       mode == Some("skip") ||
-      mode == Some("crop") =>
+      mode == Some("crop") ||
+      mode == Some("metadata") =>
       generate_mode(directory, mode) catch {
         error => {
           eprintln("multi-file-probe: \{error}")
@@ -141,7 +143,9 @@ fn main {
         }
       }
     _ => {
-      eprintln("usage: multi-file-probe <output-directory> [skip|crop]")
+      eprintln(
+        "usage: multi-file-probe <output-directory> [skip|crop|metadata]",
+      )
       set_exit_code(2)
     }
   }

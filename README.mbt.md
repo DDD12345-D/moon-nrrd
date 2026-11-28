@@ -41,9 +41,9 @@ bytes and strings only.
   when present.
 - **Metadata fidelity**: labels / kinds / centers / space units / sample units
   / measurement frame / key:=value / comments round-trip by field meaning
-  (comments by raw line content). min/max, old min/old max, spacings,
-  thicknesses, axis mins/axis maxs, units are currently dropped on read
-  (§1.5 fidelity planned)
+  (comments by raw line content). `NrrdHeader.metadata` also carries
+  min/max, old min/old max, spacings, thicknesses, axis mins/axis maxs,
+  and axis units.
 - **Data ops**: Dimension-preserving crops and dimension-reducing slices
   support Double, native Int64 and UInt64, and fixed-width opaque blocks.
   Both operations update the shape and space origin.
@@ -82,6 +82,12 @@ moon test --target js typed_data_test.mbt
 moon test --target wasm typed_data_test.mbt
 mkdir b5-fixtures
 moon run --target js cmd/multi-file-probe -- b5-fixtures crop
+
+# Standard metadata round-trips and crop/slice fixtures
+moon test --target js metadata_test.mbt
+moon test --target wasm metadata_test.mbt
+mkdir d-fixtures
+moon run --target js cmd/multi-file-probe -- d-fixtures metadata
 
 # 2. int64/uint64 lossless round-trip (20/20) — 0.3.0 round
 moon test --target js int64_test.mbt
@@ -132,11 +138,24 @@ the selected values. Block operations select whole blocks. Cropping or
 slicing a multi-file dataset clears the source shard layout in the output
 header.
 
+Standard metadata keeps missing fields absent. A `None` entry in a present
+numeric axis list writes as `nan`. Scalar NaN is treated as absent.
+Known spacings, endpoints and nonempty axis units are allowed on axes
+without a space direction. Thickness can coexist with a direction.
+Cropping and slicing clear current min/max and retain old min/old max.
+Crops use the node or cell interval for known endpoint pairs, or the
+given spacing when available. Undetermined moved endpoints become unknown.
+Slices remove the chosen axis from all five lists and retain space units.
+
+Add `metadata: None` to existing complete `NrrdHeader::{ ... }` literals.
+Run `moon run --target js cmd/crop-example` for a migrated example.
+Headers returned by `parse_header` can be used directly or updated with a
+`NrrdMetadata` value built from `NrrdMetadata::empty()`.
+
 ## Planned (not yet implemented)
 
 - world-coordinate API (`world = origin + Σ idx·dir`)
-- unknown `field: desc` line preservation; §1.5 fidelity for min/max,
-  old min/old max, spacings, thicknesses, axis mins/axis maxs, units
+- Unknown `field: desc` compatibility policy pending acceptance confirmation
 - hex / gzip / bzip2 optional encodings
 
 ## Known limitations

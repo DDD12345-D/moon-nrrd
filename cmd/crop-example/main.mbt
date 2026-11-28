@@ -6,7 +6,7 @@ fn main raise {
   // Values are in file linear order (sizes[0]=x is fastest).
   // value(x,y,z) = 100*x + 10*y + z  → easy to trace.
 
-  let hdr = @nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
+  let hdr = @nrrd.NrrdHeader::{ metadata: None, list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 3,
     sizes: [2, 3, 2],
     type_name: "int16",

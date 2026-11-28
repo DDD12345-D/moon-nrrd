@@ -12,6 +12,7 @@ fn i64_hdr(
   endian~ : String? = None,
 ) -> @moon-nrrd.NrrdHeader {
   @moon-nrrd.NrrdHeader::{
+    metadata: None,
     dimension: 1,
     sizes: [n],
     type_name: type_name,

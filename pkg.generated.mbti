@@ -142,7 +142,21 @@ pub(all) struct NrrdHeader {
   measurement_frame : Array[Array[Double]]?
   keyvals : Array[(String, String)]?
   comments : Array[String]?
+  metadata : NrrdMetadata?
 }
+
+pub(all) struct NrrdMetadata {
+  min : Double?
+  max : Double?
+  old_min : Double?
+  old_max : Double?
+  spacings : Array[Double?]?
+  thicknesses : Array[Double?]?
+  axis_mins : Array[Double?]?
+  axis_maxs : Array[Double?]?
+  units : Array[String]?
+}
+pub fn NrrdMetadata::empty() -> Self
 
 // Type aliases
 

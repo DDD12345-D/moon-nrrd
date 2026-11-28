@@ -12,6 +12,7 @@ fn list_hdr(
   encoding~ : String = "raw",
 ) -> @moon-nrrd.NrrdHeader {
   @moon-nrrd.NrrdHeader::{
+    metadata: None,
     dimension: sizes.length(),
     sizes: sizes.copy(),
     type_name: type_name,
@@ -254,7 +255,7 @@ test "list header detection and subdim helpers" {
   let h_exp = list_hdr(sizes, names, subdim=Some(1))
   assert_eq(@moon-nrrd.list_subdim(h_exp), 1)
   // Non-LIST header
-  let h_plain = @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
+  let h_plain = @moon-nrrd.NrrdHeader::{ metadata: None, list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
     type_name: "uint8",

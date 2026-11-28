@@ -45,7 +45,7 @@ fn wr_hdr(
   data_file : String?,
   content : String,
 ) -> @moon-nrrd.NrrdHeader {
-  @moon-nrrd.NrrdHeader::{ list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
+  @moon-nrrd.NrrdHeader::{ metadata: None, list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [n],
     type_name: t,
