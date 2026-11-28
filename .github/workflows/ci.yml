@@ -1,0 +1,61 @@
+name: MoonBit CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+
+      - name: Install MoonBit
+        run: |
+          export MOON_HOME="$RUNNER_TEMP/moonbit"
+          curl --fail --silent --show-error --location https://cli.moonbitlang.com/install/unix.sh \
+            | bash -s -- '0.10.18+6c83a7f62'
+          echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
+          echo "$MOON_HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Show versions and update the registry index
+        run: |
+          moon version --all
+          node --version
+          moon update
+
+      - name: Check JS and Wasm
+        run: |
+          moon check --deny-warn --target js
+          moon check --deny-warn --target wasm
+
+      - name: Build JS and Wasm
+        run: |
+          moon build --target js
+          moon build --target wasm
+
+      - name: Test JS
+        run: moon test --deny-warn --target js
+
+      - name: Test Wasm
+        run: moon test --deny-warn --target wasm
+
+      - name: Reproduce the block and metadata acceptance cases
+        run: moon run --target js cmd/case-probe
