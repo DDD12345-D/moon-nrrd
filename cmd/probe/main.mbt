@@ -106,6 +106,21 @@ fn read_detached_fixture(path : String, name : String) -> Bytes raise @nrrd.Nrrd
 }
 
 ///|
+fn block_hex(data : Bytes) -> String {
+  let hex = "0123456789ABCDEF"
+  let out = StringBuilder()
+  for i in 0..<data.length() {
+    if i > 0 {
+      out.write_char(' ')
+    }
+    let value = data[i].to_int()
+    out.write_char(hex.get_char(value / 16).unwrap())
+    out.write_char(hex.get_char(value % 16).unwrap())
+  }
+  out.to_string()
+}
+
+///|
 fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
   let raw = read_bytes(path)
   let (header_bytes, body_bytes) = @nrrd.split_header_body(raw)
@@ -116,7 +131,7 @@ fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
       for name in names {
         chunks.push(read_detached_fixture(path, name))
       }
-      @nrrd.reassemble_multi_file_data(chunks, h)
+      @nrrd.read_multi_file_data(chunks, h)
     }
     None =>
       match h.data_file {
@@ -124,7 +139,17 @@ fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
         None => body_bytes
       }
   }
-  let values = @nrrd.decode_data(data_bytes, h)
+  let format_value : (Int32) -> String = if h.type_name == "block" {
+    let blocks = @nrrd.decode_block(data_bytes, h)
+    index => block_hex(blocks[index])
+  } else {
+    let values = @nrrd.decode_data(data_bytes, h)
+    if h.type_name == "float" || h.type_name == "double" {
+      index => @nrrd.format_float(values[index])
+    } else {
+      index => @nrrd.format_int_value(values[index])
+    }
+  }
   let out = StringBuilder()
   out.write_string("fixture: \{basename(path)}\n")
   out.write_string("type: \{h.type_name}\n")
@@ -179,7 +204,6 @@ fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
   for s in h.sizes {
     total = total * s
   }
-  let is_float = h.type_name == "float" || h.type_name == "double"
   let mut n = 0
   while n < total {
     let mut flat = 0
@@ -199,12 +223,7 @@ fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
       coord.write_string(v.to_string())
       c0 = false
     }
-    let v = values[flat]
-    let vs = if is_float {
-      @nrrd.format_float(v)
-    } else {
-      @nrrd.format_int_value(v)
-    }
+    let vs = format_value(flat)
     out.write_string("  \{coord.to_string()} = \{vs}\n")
     let mut a2 = dim - 1
     let mut carry = true

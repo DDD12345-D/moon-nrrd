@@ -8,9 +8,13 @@ pub fn assemble_attached(NrrdHeader, Array[Double], budget? : Int32) -> Bytes ra
 
 pub fn assemble_attached_blocks(NrrdHeader, Array[Bytes], budget? : Int32) -> Bytes raise NrrdError
 
+pub fn assemble_attached_payload(NrrdHeader, Bytes) -> Bytes raise NrrdError
+
 pub fn assemble_detached(NrrdHeader, Array[Double], budget? : Int32) -> (Bytes, Bytes) raise NrrdError
 
 pub fn assemble_detached_blocks(NrrdHeader, Array[Bytes], budget? : Int32) -> (Bytes, Bytes) raise NrrdError
+
+pub fn assemble_detached_payload(NrrdHeader, Bytes) -> (Bytes, Bytes) raise NrrdError
 
 pub fn assemble_multi_file(NrrdHeader, Bytes) -> (Bytes, Array[(String, Bytes)]) raise NrrdError
 
@@ -69,6 +73,8 @@ pub fn nrrd_item_size(String) -> Int32 raise NrrdError
 pub fn parse_header(String) -> NrrdHeader raise NrrdError
 
 pub fn parse_uint64_str(String) -> UInt64?
+
+pub fn read_multi_file_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
 
 pub fn reassemble_list_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
 

@@ -190,8 +190,13 @@ fn file_sequence_for_header(h : NrrdHeader) -> FileSequence? raise NrrdError {
 }
 
 ///|
+fn uses_multi_file_layout(h : NrrdHeader) -> Bool raise NrrdError {
+  is_list_header(h) || file_sequence_for_header(h) is Some(_)
+}
+
+///|
 fn reject_multi_file_output(h : NrrdHeader) -> Unit raise NrrdError {
-  if is_list_header(h) || file_sequence_for_header(h) is Some(_) {
+  if uses_multi_file_layout(h) {
     raise NrrdError("use assemble_multi_file for LIST or formatted sequences")
   }
 }
@@ -199,7 +204,7 @@ fn reject_multi_file_output(h : NrrdHeader) -> Unit raise NrrdError {
 ///|
 /// An existing shard layout describes the source geometry.
 fn data_file_after_transform(h : NrrdHeader) -> String? raise NrrdError {
-  if is_list_header(h) || file_sequence_for_header(h) is Some(_) {
+  if uses_multi_file_layout(h) {
     None
   } else {
     h.data_file

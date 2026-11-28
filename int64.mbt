@@ -4,18 +4,13 @@
 ///| INT64_MIN/MAX, UINT64_MAX) round-trips bit-exactly.
 ///|
 ///| Supported encodings: raw (little/big endian) and ascii.
-///| line/byte skip are rejected (same policy as decode_data).
+///| File positioning follows the same rules as decode_data.
 ///| Budget: max 2^24 elements (same as decode_data).
 
 ///| Verify the header declares the expected 64-bit type and a
 ///| supported encoding. Returns the element count.
 fn check_i64_header(h : NrrdHeader, want : String) -> Int raise NrrdError {
   validate_header(h)
-  if h.line_skip != 0 || h.byte_skip != 0 {
-    raise NrrdError(
-      "line skip/byte skip are not supported (got \{h.line_skip}/\{h.byte_skip})",
-    )
-  }
   let t = normalize_type(h.type_name)
   if t != want {
     raise NrrdError("expected type '\{want}', got '\{t}'")
@@ -181,6 +176,7 @@ pub fn decode_int64(
     )
   }
   let e = normalize_encoding(header.encoding)
+  let data = payload_for_decode(data, header, count)
   match e {
     "raw" => {
       let big = i64_endian(header)
@@ -224,6 +220,7 @@ pub fn decode_uint64(
     )
   }
   let e = normalize_encoding(header.encoding)
+  let data = payload_for_decode(data, header, count)
   match e {
     "raw" => {
       let big = i64_endian(header)

@@ -17,11 +17,6 @@
 ///| and a raw encoding. Returns (element count, block size).
 fn check_block_header(h : NrrdHeader) -> (Int, Int) raise NrrdError {
   validate_header(h) // includes validate_block_fields (block size rules)
-  if h.line_skip != 0 || h.byte_skip != 0 {
-    raise NrrdError(
-      "line skip/byte skip are not supported (got \{h.line_skip}/\{h.byte_skip})",
-    )
-  }
   let t = normalize_type(h.type_name)
   if t != "block" {
     raise NrrdError("expected type 'block', got '\{t}'")
@@ -65,6 +60,7 @@ pub fn decode_block(
     raise NrrdError("byte length overflow: \{count} x \{bs} bytes")
   }
   let need = count * bs
+  let data = payload_for_decode(data, header, count)
   if data.length() < need {
     raise NrrdError(
       "truncated data: need \{need} bytes, have \{data.length()}",
@@ -135,18 +131,7 @@ pub fn assemble_attached_blocks(
   blocks : Array[Bytes],
   budget~ : Int = max_encode_elements(),
 ) -> Bytes raise NrrdError {
-  if is_list_header(h) {
-    raise NrrdError("attached output must not declare a LIST")
-  }
-  match h.data_file {
-    Some(_) => raise NrrdError(
-      "attached output must not declare a data file (host chose attached layout)",
-    )
-    None => ()
-  }
-  let head = format_header(h)
-  let payload = encode_block(blocks, h, budget = budget)
-  concat_bytes(ascii_to_bytes(head + "\n"), payload)
+  assemble_attached_payload(h, encode_block(blocks, h, budget=budget))
 }
 
 ///| Detached output for a block-type dataset: (header bytes,
@@ -156,14 +141,5 @@ pub fn assemble_detached_blocks(
   blocks : Array[Bytes],
   budget~ : Int = max_encode_elements(),
 ) -> (Bytes, Bytes) raise NrrdError {
-  reject_multi_file_output(h)
-  match h.data_file {
-    None => raise NrrdError(
-      "detached output requires a data file name (host-assigned)",
-    )
-    Some(_) => ()
-  }
-  let head = format_header(h)
-  let payload = encode_block(blocks, h, budget = budget)
-  (ascii_to_bytes(head + "\n"), payload)
+  assemble_detached_payload(h, encode_block(blocks, h, budget=budget))
 }

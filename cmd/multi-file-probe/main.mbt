@@ -1,6 +1,6 @@
 ///| Generate synthetic detached NRRD fixtures for independent readers.
 
-///| Usage: moon run --target js cmd/multi-file-probe -- <output-directory>
+///| Usage: moon run --target js cmd/multi-file-probe -- <output-directory> [skip]
 
 ///|
 extern "js" fn set_exit_code(code : Int32) -> Unit =
@@ -67,17 +67,79 @@ fn generate(directory : String) -> Unit raise {
 }
 
 ///|
+fn generate_skips(directory : String) -> Unit raise {
+  let prefix = "NRRD0005\ntype: uint8\ndimension: 1\nsizes: 2\n"
+  let positive = "line skip: 1\nbyte skip: 2\n"
+  let attached = @nrrd.parse_header(prefix + "encoding: raw\n" + positive)
+  @fs.write_bytes_to_file(
+    "\{directory}/skip-attached.nrrd",
+    @nrrd.assemble_attached(attached, [10.0, 20.0]),
+  )
+  let detached = @nrrd.parse_header(
+    prefix + "encoding: ascii\n" + positive + "data file: skip-single.txt\n",
+  )
+  let (head, data) = @nrrd.assemble_detached(detached, [10.0, 20.0])
+  @fs.write_bytes_to_file("\{directory}/skip-detached.nhdr", head)
+  @fs.write_bytes_to_file("\{directory}/skip-single.txt", data)
+  let shape = "NRRD0005\ntype: uint8\ndimension: 2\nsizes: 2 2\n"
+  let list = @nrrd.parse_header(
+    shape +
+    "encoding: raw\n" +
+    positive +
+    "data file: LIST\nskip-a.raw\nskip-b.raw\n",
+  )
+  let values = [10.0, 11.0, 20.0, 21.0]
+  write_example(
+    directory,
+    "skip-list.nhdr",
+    list,
+    @nrrd.encode_data(values, list),
+  )
+  let series = @nrrd.parse_header(
+    shape +
+    "encoding: ascii\n" +
+    positive +
+    "data file: skip-series%d.txt 0 1 1\n",
+  )
+  write_example(
+    directory,
+    "skip-series.nhdr",
+    series,
+    @nrrd.encode_data(values, series),
+  )
+  let block = @nrrd.parse_header(
+    "NRRD0005\ntype: block\nblock size: 3\ndimension: 2\nsizes: 1 2\nencoding: raw\nendian: little\nline skip: 1\nbyte skip: -1\ndata file: LIST\nskip-block0.raw\nskip-block1.raw\n",
+  )
+  write_example(
+    directory,
+    "skip-block.nhdr",
+    block,
+    @nrrd.encode_block([b"\x00\x7f\xff", b"\x10\x20\x30"], block),
+  )
+}
+
+///|
+fn generate_mode(directory : String, mode : String?) -> Unit raise {
+  if mode == Some("skip") {
+    generate_skips(directory)
+  } else {
+    generate(directory)
+  }
+}
+
+///|
 fn main {
-  match @env.args().get(2) {
-    Some(directory) =>
-      generate(directory) catch {
+  let args = @env.args()
+  match (args.get(2), args.get(3)) {
+    (Some(directory), mode) if mode is None || mode == Some("skip") =>
+      generate_mode(directory, mode) catch {
         error => {
           eprintln("multi-file-probe: \{error}")
           set_exit_code(1)
         }
       }
-    None => {
-      eprintln("usage: multi-file-probe <output-directory>")
+    _ => {
+      eprintln("usage: multi-file-probe <output-directory> [skip]")
       set_exit_code(2)
     }
   }

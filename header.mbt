@@ -518,6 +518,7 @@ fn named_space_dimension(name : String) -> Int raise NrrdError {
 ///| possible with block type"). Unknown type names are deferred to
 ///| the type-support checks (this validator does not judge them).
 pub fn validate_header(h : NrrdHeader) -> Unit raise NrrdError {
+  validate_skips(h)
   if h.dimension < 1 {
     raise NrrdError("missing or invalid dimension")
   }

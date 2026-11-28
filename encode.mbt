@@ -361,16 +361,11 @@ fn escape_keyval_string(s : String, field : String) -> String raise NrrdError {
 }
 
 ///| Validate the pieces of a header that affect serialization
-///| legality (type/encoding support, skip rejection, endian form).
+///| legality (type/encoding support and endian form).
 ///| All eleven standard types are writable as HEADER text (the
 ///| payload path selects the carrier); block+ascii is impossible
 ///| per spec §5 and is rejected here.
 fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
-  if h.line_skip != 0 || h.byte_skip != 0 {
-    raise NrrdError(
-      "line skip/byte skip are not supported (got \{h.line_skip}/\{h.byte_skip})",
-    )
-  }
   let t = normalize_type(h.type_name)
   let e = normalize_encoding(h.encoding)
   if t == "block" && e == "ascii" {
@@ -513,6 +508,12 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
   match h.content {
     Some(c) => out.write_string("content: \{c}\n")
     None => ()
+  }
+  if h.line_skip != 0 {
+    out.write_string("line skip: \{h.line_skip}\n")
+  }
+  if h.byte_skip != 0 {
+    out.write_string("byte skip: \{h.byte_skip}\n")
   }
   match data_file {
     Some(name) if !is_list_header(h) => {
@@ -890,11 +891,6 @@ pub fn encode_data(
   budget~ : Int = max_encode_elements(),
 ) -> Bytes raise NrrdError {
   validate_header(header)
-  if header.line_skip != 0 || header.byte_skip != 0 {
-    raise NrrdError(
-      "line skip/byte skip are not supported (got \{header.line_skip}/\{header.byte_skip})",
-    )
-  }
   let t = normalize_type(header.type_name)
   let e = normalize_encoding(header.encoding)
   check_supported_type(t)
@@ -960,10 +956,34 @@ pub fn encode_data(
 }
 
 ///| Concatenate two byte strings (header text + payload).
-fn concat_bytes(a : Bytes, b : Bytes) -> Bytes {
+fn concat_bytes(a : Bytes, b : Bytes) -> Bytes raise NrrdError {
   let n = a.length()
   let m = b.length()
+  if n > 2147483647 - m {
+    raise NrrdError("attached file byte length overflow")
+  }
   Bytes::from_array(Array::makei(n + m, i => if i < n { a[i] } else { b[i - n] }))
+}
+
+///|
+fn single_file_output_payload(h : NrrdHeader, payload : Bytes) -> Bytes raise NrrdError {
+  let values = product_count(h.sizes)
+  if normalize_encoding(h.encoding) == "raw" {
+    let kind = normalize_type(h.type_name)
+    if kind != "block" && nrrd_item_size(kind) > 1 && h.endian is None {
+      raise NrrdError("raw multi-byte data missing endian field")
+    }
+    let expected = raw_file_size(h, values)
+    if payload.length() != expected {
+      raise NrrdError("expected \{expected} payload bytes, got \{payload.length()}")
+    }
+  } else {
+    let actual = count_ascii_tokens(payload, 0)
+    if actual != values {
+      raise NrrdError("expected \{values} payload values, got \{actual}")
+    }
+  }
+  add_file_padding(payload, h.line_skip, file_padding_size(h, 1))
 }
 
 ///| Attached NRRD file bytes: header text, the terminating blank
@@ -973,6 +993,15 @@ pub fn assemble_attached(
   h : NrrdHeader,
   values : Array[Double],
   budget~ : Int = max_encode_elements(),
+) -> Bytes raise NrrdError {
+  assemble_attached_payload(h, encode_data(values, h, budget=budget))
+}
+
+///| Assemble an attached file from compact bytes returned by an encoder.
+///| The declared skips are retained and a per-file prefix is generated.
+pub fn assemble_attached_payload(
+  h : NrrdHeader,
+  payload : Bytes,
 ) -> Bytes raise NrrdError {
   if is_list_header(h) {
     raise NrrdError("attached output must not declare a LIST")
@@ -984,8 +1013,7 @@ pub fn assemble_attached(
     None => ()
   }
   let head = format_header(h)
-  let payload = encode_data(values, h, budget = budget)
-  concat_bytes(ascii_to_bytes(head + "\n"), payload)
+  concat_bytes(ascii_to_bytes(head + "\n"), single_file_output_payload(h, payload))
 }
 
 ///| Detached output: (header bytes, payload bytes). The header MUST
@@ -998,6 +1026,15 @@ pub fn assemble_detached(
   values : Array[Double],
   budget~ : Int = max_encode_elements(),
 ) -> (Bytes, Bytes) raise NrrdError {
+  assemble_detached_payload(h, encode_data(values, h, budget=budget))
+}
+
+///| Assemble a header and one separate data file from compact encoded bytes.
+///| The declared skips are retained and the data file receives the prefix.
+pub fn assemble_detached_payload(
+  h : NrrdHeader,
+  payload : Bytes,
+) -> (Bytes, Bytes) raise NrrdError {
   reject_multi_file_output(h)
   match h.data_file {
     None => raise NrrdError(
@@ -1006,6 +1043,5 @@ pub fn assemble_detached(
     Some(_) => ()
   }
   let head = format_header(h)
-  let payload = encode_data(values, h, budget = budget)
-  (ascii_to_bytes(head + "\n"), payload)
+  (ascii_to_bytes(head + "\n"), single_file_output_payload(h, payload))
 }

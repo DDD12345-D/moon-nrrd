@@ -18,7 +18,8 @@ bytes and strings only.
   `assemble_detached_blocks` (`Array[Bytes]` carrier, raw verbatim bytes)
 - **Encodings**: raw (little/big endian) and ASCII. The B2 development
   branch reads and writes attached, single-file detached, LIST, and formatted
-  sequence layouts. hex / gzip / bzip2 and nonzero skips remain planned.
+  sequence layouts, with per-file line and byte skips. hex / gzip / bzip2
+  remain planned.
   Block elements use raw.
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
   by alias/case and unique (duplicates rejected); `key:=value` custom keys
@@ -29,7 +30,8 @@ bytes and strings only.
   lengths and ASCII token counts. The implicit subdim for a 1-D array gives
   one value per file. Teem-style sequences support one `%d` conversion,
   optional decimal width (up to 1024), and `%%`. Expanded filenames are
-  bounded to a 1 MiB budget.
+  bounded to a 1 MiB budget. LIST preserves spaces and leading hash signs
+  in filenames.
 - **Write**: `format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached` (no IO, symmetric attached/detached output, NRRD0005);
   `format_keyval_line` provides spec-escaped key:=value tooling (key edge
@@ -70,6 +72,12 @@ moon test --target wasm multi_file_test.mbt
 mkdir b2-fixtures
 moon run --target js cmd/multi-file-probe -- b2-fixtures
 
+# Per-file skips and padded output
+moon test --target js skip_test.mbt
+moon test --target wasm skip_test.mbt
+mkdir b3-fixtures
+moon run --target js cmd/multi-file-probe -- b3-fixtures skip
+
 # 2. int64/uint64 lossless round-trip (20/20) — 0.3.0 round
 moon test --target js int64_test.mbt
 
@@ -92,10 +100,24 @@ Full suite: `moon test --target js`, `moon test --target wasm` and
 `moon check --deny-warn`.
 
 For multi-file input, parse the header and call `multi_file_names(header)`.
-Pass the bytes read in that order to `reassemble_multi_file_data(chunks, header)`,
+Pass the bytes read in that order to `read_multi_file_data(chunks, header)`,
 then use the corresponding decoder. To write, encode the values and call
 `assemble_multi_file(header, payload)`. The host writes the returned header
 and ordered filename/bytes pairs. The host also owns path resolution.
+
+Skips count LF/CRLF lines, then bytes in each file or attached body.
+For raw `byte skip: -1`, the declared data ends at EOF. The multi-file
+reader takes the declared data from each file and ignores positive-offset
+trailers. `reassemble_multi_file_data` and `reassemble_list_data` require
+exact shard lengths or counts after skipping. All three return compact
+bytes for the decoder and retain the original header. Single-file
+decoders receive the original body bytes. Raw decoding permits trailing
+bytes after forward positioning. Single-file ASCII decoding checks the
+exact number of tokens.
+
+`encode_*` returns compact data. `assemble_attached_payload`,
+`assemble_detached_payload`, and `assemble_multi_file` write the
+declared skips with LF and zero padding, capped at 16 MiB per assembly.
 
 ## Planned (not yet implemented)
 
@@ -103,7 +125,7 @@ and ordered filename/bytes pairs. The host also owns path resolution.
 - 64-bit integer data ops (`crop_data` / `slice_data` on Int64/UInt64 arrays)
 - unknown `field: desc` line preservation; §1.5 fidelity for min/max,
   old min/old max, spacings, thicknesses, axis mins/axis maxs, units
-- line/byte skip support; hex / gzip / bzip2 optional encodings
+- hex / gzip / bzip2 optional encodings
 
 ## Known limitations
 
@@ -117,7 +139,6 @@ and ordered filename/bytes pairs. The host also owns path resolution.
   printed in normalized `x.0` decimal (parsed values unchanged), comments
   placed before the filename list for LIST, key:=value escaping regenerated
   per §1.2
-- Nonzero line/byte skip is rejected.
 - NaN payload/signaling bits are not preserved (semantic nan==nan only)
 
 ## Usage

@@ -130,11 +130,6 @@ pub fn list_values_per_file(
 ///|
 fn check_multi_file_encoding(h : NrrdHeader) -> String raise NrrdError {
   validate_header(h)
-  if h.line_skip != 0 || h.byte_skip != 0 {
-    raise NrrdError(
-      "line skip/byte skip are not supported (got \{h.line_skip}/\{h.byte_skip})",
-    )
-  }
   let encoding = normalize_encoding(h.encoding)
   check_supported_encoding(encoding)
   encoding
@@ -174,14 +169,32 @@ fn ascii_token_end(data : Bytes, start : Int32) -> Int32 {
 }
 
 ///|
-fn count_ascii_tokens(data : Bytes) -> Int32 {
-  let mut at = skip_ascii_space(data, 0)
+fn count_ascii_tokens(data : Bytes, start : Int32) -> Int32 {
+  let mut at = skip_ascii_space(data, start)
   let mut count = 0
   while at < data.length() {
     count += 1
     at = skip_ascii_space(data, ascii_token_end(data, at))
   }
   count
+}
+
+///|
+fn take_ascii_values(
+  data : Bytes,
+  start : Int32,
+  values : Int32,
+  name : String,
+) -> Int32 raise NrrdError {
+  let mut end = start
+  for _ in 0..<values {
+    let token = skip_ascii_space(data, end)
+    if token == data.length() {
+      raise NrrdError("not enough ASCII values for data file '\{name}'")
+    }
+    end = ascii_token_end(data, token)
+  }
+  end
 }
 
 ///|
@@ -196,7 +209,7 @@ pub fn reassemble_list_data(
   reassemble_multi_file_data(chunks, h)
 }
 
-///| Validate and join a LIST or formatted sequence in filename order.
+///| Apply skips per file, then validate and join in filename order.
 
 ///| Each raw shard must have its exact byte length. Each ASCII shard
 
@@ -205,6 +218,26 @@ pub fn reassemble_list_data(
 pub fn reassemble_multi_file_data(
   chunks : Array[Bytes],
   h : NrrdHeader,
+) -> Bytes raise NrrdError {
+  join_multi_file_data(chunks, h, exact=true)
+}
+
+///| Read one payload from each named data file in header order.
+///| Apply skips per file, take the declared data, and ignore trailing
+///| bytes or tokens. For raw byte skip -1 the data ends at EOF.
+///| Pass the compact result and the same header to the matching decoder.
+pub fn read_multi_file_data(
+  chunks : Array[Bytes],
+  h : NrrdHeader,
+) -> Bytes raise NrrdError {
+  join_multi_file_data(chunks, h, exact=false)
+}
+
+///|
+fn join_multi_file_data(
+  chunks : Array[Bytes],
+  h : NrrdHeader,
+  exact~ : Bool,
 ) -> Bytes raise NrrdError {
   let (names, values) = match multi_file_layout(h) {
     Some(layout) => layout
@@ -219,28 +252,42 @@ pub fn reassemble_multi_file_data(
   let expected = if raw { raw_file_size(h, values) } else { values }
   let unit_name = if raw { "bytes" } else { "values" }
   let mut total = if raw { 0L } else { (chunks.length() - 1).to_int64() }
+  let pieces : Array[BytesView] = []
   for i in 0..<chunks.length() {
     let chunk = chunks[i]
-    let actual = if raw { chunk.length() } else { count_ascii_tokens(chunk) }
-    if expected != actual {
-      raise NrrdError(
-        "data file '\{names[i]}': expected \{expected} \{unit_name}, got \{actual}",
-      )
+    let name = names[i]
+    let start = file_payload_start(chunk, h, expected) catch {
+      NrrdError(message) => raise NrrdError("data file '\{name}': \{message}")
     }
-    total += chunk.length().to_int64()
+    let end = if raw || exact {
+      let actual = if raw {
+        chunk.length() - start
+      } else {
+        count_ascii_tokens(chunk, start)
+      }
+      if actual < expected || (exact && actual != expected) {
+        raise NrrdError(
+          "data file '\{name}': expected \{expected} \{unit_name}, got \{actual}",
+        )
+      }
+      if raw { start + expected } else { chunk.length() }
+    } else {
+      take_ascii_values(chunk, start, expected, name)
+    }
+    pieces.push(chunk[start:end])
+    total += (end - start).to_int64()
   }
   if total > 2147483647L {
     raise NrrdError("total byte size overflow")
   }
   let output = Array::make(total.to_int(), b' ')
   let mut cursor = 0
-  for i in 0..<chunks.length() {
-    let chunk = chunks[i]
-    for byte in chunk {
+  for i in 0..<pieces.length() {
+    for byte in pieces[i] {
       output[cursor] = byte
       cursor += 1
     }
-    if !raw && i < chunks.length() - 1 {
+    if !raw && i < pieces.length() - 1 {
       cursor += 1
     }
   }
@@ -252,7 +299,8 @@ pub fn reassemble_multi_file_data(
 ///| Use the matching encode function first. Returns header bytes and
 
 ///|
-/// ordered (filename, shard bytes) pairs for the host to write.
+/// ordered (filename, shard bytes) pairs for the host to write. Each
+/// output shard includes the prefix declared by the header.
 pub fn assemble_multi_file(
   h : NrrdHeader,
   payload : Bytes,
@@ -272,6 +320,7 @@ pub fn assemble_multi_file(
   }
   let head = ascii_to_bytes(format_header(h))
   let raw = check_multi_file_encoding(h) == "raw"
+  let padding = file_padding_size(h, names.length())
   let files : Array[(String, Bytes)] = []
   if raw {
     let count = raw_file_size(h, values)
@@ -283,21 +332,17 @@ pub fn assemble_multi_file(
     }
     for i in 0..<names.length() {
       let start = i * count
-      files.push((names[i], payload[start:start + count].to_owned()))
+      let piece = payload[start:start + count].to_owned()
+      files.push((names[i], add_file_padding(piece, h.line_skip, padding)))
     }
   } else {
     let mut cursor = skip_ascii_space(payload, 0)
     for name in names {
       let start = cursor
-      let mut end = cursor
-      for _ in 0..<values {
-        if cursor == payload.length() {
-          raise NrrdError("not enough ASCII values for data file '\{name}'")
-        }
-        end = ascii_token_end(payload, cursor)
-        cursor = skip_ascii_space(payload, end)
-      }
-      files.push((name, payload[start:end].to_owned()))
+      let end = take_ascii_values(payload, start, values, name)
+      let piece = payload[start:end].to_owned()
+      files.push((name, add_file_padding(piece, h.line_skip, padding)))
+      cursor = skip_ascii_space(payload, end)
     }
     if cursor != payload.length() {
       raise NrrdError("extra ASCII values after the last data file")

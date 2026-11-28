@@ -92,9 +92,8 @@ test "oversized header sizes and dimension raise" {
   assert_true(raised2, msg="oversized dimension must raise")
 }
 
-///| line/byte skip are rejected by the probe (regression: claimed in the
-///| matrix without a negative test before; now tested).
-test "line skip and byte skip are rejected" {
+///|
+test "skip beyond the available line endings or bytes is rejected" {
   let text = "NRRD0005\ntype: int16\ndimension: 1\nsizes: 2\nencoding: raw\nendian: little\nline skip: 1\n\nxxxx"
   let (hbytes, body) = @moon-nrrd.split_header_body(@moon-nrrd.ascii_to_bytes(text))
   let h = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(hbytes))
@@ -105,7 +104,7 @@ test "line skip and byte skip are rejected" {
     _ => raised = true
   }
   assert_true(raised, msg="line skip must raise")
-  let text2 = "NRRD0005\ntype: int16\ndimension: 1\nsizes: 2\nencoding: raw\nendian: little\nbyte skip: 2\n\nxxxxxx"
+  let text2 = "NRRD0005\ntype: int16\ndimension: 1\nsizes: 2\nencoding: raw\nendian: little\nbyte skip: 7\n\nxxxxxx"
   let (h2bytes, body2) = @moon-nrrd.split_header_body(@moon-nrrd.ascii_to_bytes(text2))
   let h2 = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(h2bytes))
   let mut raised2 = false

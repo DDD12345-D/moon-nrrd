@@ -293,7 +293,7 @@ fn decode_ascii(
 ///| Decode an NRRD data payload into values in file (linear) order.
 ///| Validates the header independently of parse_header (callers may
 ///| construct headers directly), enforces type/encoding policy,
-///| line/byte-skip rejection and the element budget before any
+///| file positioning and the element budget before value
 ///| allocation. ASCII token length is capped at 64 bytes — an
 ///| implementation limit of this reader, not an NRRD-format
 ///| illegality judgment (see README.md).
@@ -303,11 +303,6 @@ pub fn decode_data(
   budget~ : Int = max_decode_elements(),
 ) -> Array[Double] raise NrrdError {
   validate_header(header)
-  if header.line_skip != 0 || header.byte_skip != 0 {
-    raise NrrdError(
-      "line skip/byte skip are not supported (got \{header.line_skip}/\{header.byte_skip})",
-    )
-  }
   let t = normalize_type(header.type_name)
   let e = normalize_encoding(header.encoding)
   check_supported_type(t)
@@ -318,6 +313,7 @@ pub fn decode_data(
       "refusing to decode \{count} elements; allocation budget is \{budget}",
     )
   }
+  let data = payload_for_decode(data, header, count)
   match e {
     "raw" => {
       let item = item_size(t)

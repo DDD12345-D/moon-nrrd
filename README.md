@@ -14,14 +14,15 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
   / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw 逐字节往返）**。
-- **编码**：raw（little/big endian）、ASCII。开发分支的 B2 支持内嵌、
-  单文件分离、LIST 与格式化文件名序列读写。hex / gzip / bzip2 和非零
-  line/byte skip 仍在计划中。
+- **编码与布局**：raw（little/big endian）、ASCII。开发分支支持内嵌、
+  单文件分离、LIST 与格式化文件名序列读写，以及逐文件 line/byte skip。
+  hex / gzip / bzip2 仍在计划中。
   block + ascii 不兼容（规范 §5），拒绝。
 - **多文件**：`data file: LIST [subdim]` 或 `data file: fmt min max step [subdim]`。
   逐片核对 raw 字节数或 ASCII token 数，分片顺序沿用最快轴约定。
   一维数组省略 subdim 时每片一个元素。序列兼容 Teem 的单个 `%d`、
   数字宽度（如 `%03d`）和 `%%`，宽度上限 1024，展开文件名预算 1 MiB。
+  LIST 文件名保留首尾空格和行首井号。
 - **读侧**：magic 整行严格比对（仅 `NRRD0005`）；标准字段按别名/大小写
   归一后唯一（重复即拒）；`key:=value` 按规范允许重复（后值覆盖），键值
   按 §1.2 反转义后保存；注释按原始行内容保存（零长度注释行按规范忽略）。
@@ -92,6 +93,12 @@ moon test --target wasm multi_file_test.mbt
 mkdir b2-fixtures
 moon run --target js cmd/multi-file-probe -- b2-fixtures
 
+# 逐文件跳过与前缀写出
+moon test --target js skip_test.mbt
+moon test --target wasm skip_test.mbt
+mkdir b3-fixtures
+moon run --target js cmd/multi-file-probe -- b3-fixtures skip
+
 # 前轮（0.3.0）案例：int64/uint64 无损读写（20/20）
 moon test --target js int64_test.mbt
 
@@ -115,11 +122,28 @@ moon run --target js cmd/case-probe
 ## 多文件 API
 
 读取时先解析头部，再调用 `multi_file_names(header)`。宿主按返回顺序读取
-各分片，交给 `reassemble_multi_file_data(chunks, header)`；随后按类型
+各分片，交给 `read_multi_file_data(chunks, header)`，随后按类型
 调用对应解码函数。写出时用对应的 `encode_*` 生成载荷，再调用
 `assemble_multi_file(header, payload)`，把返回的头部及有序文件名和字节对
 交给宿主写出。宿主负责解析路径和文件访问边界。LIST 写出时，标准字段、键值
 和注释全部在 `data file: LIST` 之前。
+
+## 跳过规则
+
+内嵌从头部终止空行之后起算，分离布局在每个数据文件重新起算。普通跳过先按
+LF 或 CRLF 跳行，再跳字节。raw 的 `byte skip: -1` 按本片的尺寸和类型宽度
+从文件末尾定位，line skip 不影响定位。
+
+多文件的 `read_multi_file_data` 只取声明的数据，允许正向定位后的尾部
+内容。`reassemble_multi_file_data` 和 `reassemble_list_data` 保留严格的
+分片长度与 token 数校验。两者均返回紧凑数据，按原头部解码时跳过规则已经应用。
+内嵌和单文件解码直接接收原始数据字节，raw 允许有效数据之后的尾随字节，ASCII
+校验完整 token 数。
+
+`encode_*` 输出紧凑数据。`assemble_attached_payload`、
+`assemble_detached_payload` 和 `assemble_multi_file` 保留 skip 值，
+按文件写入 LF 行填充和零字节填充，单次组装的填充预算为 16 MiB。raw 的
+`-1` 仍从末尾定位，组装时保留声明的行填充以便兼容先跳行的外部读者。
 
 ## 已知口径边界
 
