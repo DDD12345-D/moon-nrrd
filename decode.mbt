@@ -255,12 +255,13 @@ fn decode_ascii(
   data : Bytes,
   count : Int,
   t : String,
+  exact~ : Bool,
 ) -> Array[Double] raise NrrdError {
   let out : Array[Double] = []
   let n = data.length()
   let mut i = 0
   let mut k = 0
-  while i < n {
+  while i < n && (exact || k < count) {
     while i < n && is_ws_byte(data[i]) {
       i = i + 1
     }
@@ -302,6 +303,26 @@ pub fn decode_data(
   header : NrrdHeader,
   budget~ : Int = max_decode_elements(),
 ) -> Array[Double] raise NrrdError {
+  decode_numeric_data(data, header, budget, exact=true)
+}
+
+///| Read the declared number of values from a file body. Applies the
+///| header's skips and ignores ASCII tokens after the declared values.
+pub fn read_data(
+  data : Bytes,
+  header : NrrdHeader,
+  budget~ : Int = max_decode_elements(),
+) -> Array[Double] raise NrrdError {
+  decode_numeric_data(data, header, budget, exact=false)
+}
+
+///|
+fn decode_numeric_data(
+  data : Bytes,
+  header : NrrdHeader,
+  budget : Int,
+  exact~ : Bool,
+) -> Array[Double] raise NrrdError {
   validate_header(header)
   let t = normalize_type(header.type_name)
   let e = normalize_encoding(header.encoding)
@@ -332,7 +353,7 @@ pub fn decode_data(
       }
       decode_raw(data, count, t, big)
     }
-    "ascii" => decode_ascii(data, count, t)
+    "ascii" => decode_ascii(data, count, t, exact~)
     _ => raise NrrdError("unreachable encoding")
   }
 }

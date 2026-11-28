@@ -61,6 +61,94 @@ test "ordinary skips count LF and CRLF after attached header" {
 }
 
 ///|
+test "ASCII file reads stop after the declared values in both single-file layouts" {
+  for
+    (fields, prefix) in [
+      ("", ""),
+      ("line skip: 1\nbyte skip: 2\n", "first\nAA"),
+    ] {
+    let attached = skip_header("ascii", "2", fields)
+    let detached = { ..attached, data_file: Some("sample.txt"), }
+    for tail in [" tail", " 99", " \n"] {
+      let body = prefix + "10 20" + tail
+      let file = @moon-nrrd.ascii_to_bytes(
+        @moon-nrrd.format_header(attached) + "\n" + body,
+      )
+      let (h, attached_body) = header_and_body(file)
+      assert_eq(@moon-nrrd.read_data(attached_body, h), [10.0, 20.0])
+      assert_eq(
+        @moon-nrrd.read_data(@moon-nrrd.ascii_to_bytes(body), detached),
+        [10.0, 20.0],
+      )
+    }
+    for invalid in ["10 bad 20", "10", "10 20tail"] {
+      let body = @moon-nrrd.ascii_to_bytes(prefix + invalid)
+      let result = Ok(@moon-nrrd.read_data(body, detached)) catch {
+        error => Err(error)
+      }
+      assert_true(result is Err(_))
+    }
+    let trailing = @moon-nrrd.ascii_to_bytes(prefix + "10 20 99")
+    let exact = Ok(@moon-nrrd.decode_data(trailing, detached)) catch {
+      error => Err(error)
+    }
+    assert_true(exact is Err(_))
+  }
+}
+
+///|
+test "native 64-bit ASCII readers accept file trailers and keep strict payload decoding" {
+  for
+    (fields, prefix) in [
+      ("", ""),
+      ("line skip: 1\nbyte skip: 2\n", "first\r\nAA"),
+    ] {
+    let header = skip_header("ascii", "2", fields, kind="int64")
+    let unsigned = {
+      ..header,
+      type_name: "uint64",
+      data_file: Some("values.txt"),
+    }
+    let signed_values = "-9223372036854775808 9007199254740993"
+    let unsigned_values = "9007199254740993 18446744073709551615"
+    for trailer in [" tail", " 17"] {
+      let signed_body = @moon-nrrd.ascii_to_bytes(
+        prefix + signed_values + trailer,
+      )
+      let unsigned_body = @moon-nrrd.ascii_to_bytes(
+        prefix + unsigned_values + trailer,
+      )
+      assert_eq(@moon-nrrd.read_int64(signed_body, header), [
+        -9223372036854775807L - 1L,
+        9007199254740993L,
+      ])
+      assert_eq(@moon-nrrd.read_uint64(unsigned_body, unsigned), [
+        9007199254740993UL, 18446744073709551615UL,
+      ])
+      let strict_signed = Ok(@moon-nrrd.decode_int64(signed_body, header)) catch {
+        error => Err(error)
+      }
+      let strict_unsigned = Ok(
+        @moon-nrrd.decode_uint64(unsigned_body, unsigned),
+      ) catch {
+        error => Err(error)
+      }
+      assert_true(strict_signed is Err(_) && strict_unsigned is Err(_))
+    }
+    for invalid in ["10 bad 20", "10"] {
+      let body = @moon-nrrd.ascii_to_bytes(prefix + invalid)
+      let signed_result = Ok(@moon-nrrd.read_int64(body, header)) catch {
+        error => Err(error)
+      }
+      let unsigned_result = Ok(@moon-nrrd.read_uint64(body, unsigned)) catch {
+        error => Err(error)
+      }
+      assert_true(signed_result is Err(_) && unsigned_result is Err(_))
+    }
+  }
+}
+
+///|
 test "raw LIST and sequence skip at each file and distinguish trailers from shard size errors" {
   let values = [10.0, 11.0, 20.0, 21.0]
   let shards = [b"short\nAB\x0a\x0b", b"second longer\r\nCD\x14\x15"]

@@ -82,12 +82,13 @@ pub fn parse_uint64_str(s : String) -> UInt64? {
 fn decode_ascii_i64(
   data : Bytes,
   count : Int,
+  exact~ : Bool,
 ) -> Array[Int64] raise NrrdError {
   let out : Array[Int64] = []
   let n = data.length()
   let mut i = 0
   let mut k = 0
-  while i < n {
+  while i < n && (exact || k < count) {
     while i < n && is_ws_byte(data[i]) {
       i = i + 1
     }
@@ -124,12 +125,13 @@ fn decode_ascii_i64(
 fn decode_ascii_u64(
   data : Bytes,
   count : Int,
+  exact~ : Bool,
 ) -> Array[UInt64] raise NrrdError {
   let out : Array[UInt64] = []
   let n = data.length()
   let mut i = 0
   let mut k = 0
-  while i < n {
+  while i < n && (exact || k < count) {
     while i < n && is_ws_byte(data[i]) {
       i = i + 1
     }
@@ -169,6 +171,26 @@ pub fn decode_int64(
   header : NrrdHeader,
   budget~ : Int = max_decode_elements(),
 ) -> Array[Int64] raise NrrdError {
+  decode_int64_values(data, header, budget, exact=true)
+}
+
+///| Read a file body into native Int64 values, stopping after the
+///| declared element count. The declared skips are applied first.
+pub fn read_int64(
+  data : Bytes,
+  header : NrrdHeader,
+  budget~ : Int = max_decode_elements(),
+) -> Array[Int64] raise NrrdError {
+  decode_int64_values(data, header, budget, exact=false)
+}
+
+///|
+fn decode_int64_values(
+  data : Bytes,
+  header : NrrdHeader,
+  budget : Int,
+  exact~ : Bool,
+) -> Array[Int64] raise NrrdError {
   let count = check_i64_header(header, "int64")
   if count > budget {
     raise NrrdError(
@@ -201,7 +223,7 @@ pub fn decode_int64(
       }
       out
     }
-    "ascii" => decode_ascii_i64(data, count)
+    "ascii" => decode_ascii_i64(data, count, exact~)
     _ => raise NrrdError("unreachable encoding")
   }
 }
@@ -212,6 +234,26 @@ pub fn decode_uint64(
   data : Bytes,
   header : NrrdHeader,
   budget~ : Int = max_decode_elements(),
+) -> Array[UInt64] raise NrrdError {
+  decode_uint64_values(data, header, budget, exact=true)
+}
+
+///| Read a file body into native UInt64 values, stopping after the
+///| declared element count. The declared skips are applied first.
+pub fn read_uint64(
+  data : Bytes,
+  header : NrrdHeader,
+  budget~ : Int = max_decode_elements(),
+) -> Array[UInt64] raise NrrdError {
+  decode_uint64_values(data, header, budget, exact=false)
+}
+
+///|
+fn decode_uint64_values(
+  data : Bytes,
+  header : NrrdHeader,
+  budget : Int,
+  exact~ : Bool,
 ) -> Array[UInt64] raise NrrdError {
   let count = check_i64_header(header, "uint64")
   if count > budget {
@@ -243,7 +285,7 @@ pub fn decode_uint64(
       }
       out
     }
-    "ascii" => decode_ascii_u64(data, count)
+    "ascii" => decode_ascii_u64(data, count, exact~)
     _ => raise NrrdError("unreachable encoding")
   }
 }

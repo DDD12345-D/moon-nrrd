@@ -74,7 +74,13 @@ pub fn parse_header(String) -> NrrdHeader raise NrrdError
 
 pub fn parse_uint64_str(String) -> UInt64?
 
+pub fn read_data(Bytes, NrrdHeader, budget? : Int32) -> Array[Double] raise NrrdError
+
+pub fn read_int64(Bytes, NrrdHeader, budget? : Int32) -> Array[Int64] raise NrrdError
+
 pub fn read_multi_file_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
+
+pub fn read_uint64(Bytes, NrrdHeader, budget? : Int32) -> Array[UInt64] raise NrrdError
 
 pub fn reassemble_list_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
 

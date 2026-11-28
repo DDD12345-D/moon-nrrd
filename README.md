@@ -137,8 +137,9 @@ LF 或 CRLF 跳行，再跳字节。raw 的 `byte skip: -1` 按本片的尺寸�
 多文件的 `read_multi_file_data` 只取声明的数据，允许正向定位后的尾部
 内容。`reassemble_multi_file_data` 和 `reassemble_list_data` 保留严格的
 分片长度与 token 数校验。两者均返回紧凑数据，按原头部解码时跳过规则已经应用。
-内嵌和单文件解码直接接收原始数据字节，raw 允许有效数据之后的尾随字节，ASCII
-校验完整 token 数。
+内嵌和单文件分离用 `read_data`、`read_int64` 或 `read_uint64` 接收原始
+数据字节，跳过前缀后读取声明数量的值。原有 `decode_*` 的 ASCII 载荷入口
+仍校验完整 token 数。
 
 `encode_*` 输出紧凑数据。`assemble_attached_payload`、
 `assemble_detached_payload` 和 `assemble_multi_file` 保留 skip 值，

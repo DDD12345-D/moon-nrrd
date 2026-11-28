@@ -139,15 +139,26 @@ fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
         None => body_bytes
       }
   }
-  let format_value : (Int32) -> String = if h.type_name == "block" {
-    let blocks = @nrrd.decode_block(data_bytes, h)
-    index => block_hex(blocks[index])
-  } else {
-    let values = @nrrd.decode_data(data_bytes, h)
-    if h.type_name == "float" || h.type_name == "double" {
-      index => @nrrd.format_float(values[index])
-    } else {
-      index => @nrrd.format_int_value(values[index])
+  let format_value : (Int32) -> String = match h.type_name {
+    "block" => {
+      let blocks = @nrrd.decode_block(data_bytes, h)
+      index => block_hex(blocks[index])
+    }
+    "int64" => {
+      let values = @nrrd.read_int64(data_bytes, h)
+      index => values[index].to_string()
+    }
+    "uint64" => {
+      let values = @nrrd.read_uint64(data_bytes, h)
+      index => values[index].to_string()
+    }
+    _ => {
+      let values = @nrrd.read_data(data_bytes, h)
+      if h.type_name == "float" || h.type_name == "double" {
+        index => @nrrd.format_float(values[index])
+      } else {
+        index => @nrrd.format_int_value(values[index])
+      }
     }
   }
   let out = StringBuilder()

@@ -110,10 +110,10 @@ For raw `byte skip: -1`, the declared data ends at EOF. The multi-file
 reader takes the declared data from each file and ignores positive-offset
 trailers. `reassemble_multi_file_data` and `reassemble_list_data` require
 exact shard lengths or counts after skipping. All three return compact
-bytes for the decoder and retain the original header. Single-file
-decoders receive the original body bytes. Raw decoding permits trailing
-bytes after forward positioning. Single-file ASCII decoding checks the
-exact number of tokens.
+bytes for the decoder and retain the original header. For an attached
+body or one detached file, use `read_data`, `read_int64` or `read_uint64`.
+These read the declared number of values after skipping the prefix.
+The ASCII `decode_*` payload APIs still check the exact token count.
 
 `encode_*` returns compact data. `assemble_attached_payload`,
 `assemble_detached_payload`, and `assemble_multi_file` write the
