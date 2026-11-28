@@ -770,6 +770,13 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
     if line.is_empty() {
       break
     }
+    if collecting_list {
+      // Once LIST begins, only the line ending is removed.
+      if list_filenames is Some(names) {
+        names.push(line)
+      }
+      continue
+    }
     if line.has_prefix("#") {
       // Comment line (spec §1.2): the comment string starts at the
       // first character that is not '#' or a space; zero-length
@@ -787,16 +794,6 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
           Some(arr) => arr.push(line)
           None => comments = Some([line])
         }
-      }
-      continue
-    }
-    if collecting_list {
-      // LIST filename line (spec §3: "one filename per line ... until
-      // the end of file"). Blank lines already broke above; comments
-      // already skipped above; everything else is a bare filename.
-      match list_filenames {
-        Some(arr) => arr.push(line.trim().to_owned())
-        None => ()
       }
       continue
     }

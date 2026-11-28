@@ -154,11 +154,49 @@ test "multifile output handles one-dimensional default and checks declared filen
     error => Err(error)
   }
   assert_true(duplicate is Err(_))
-  let bad = { ..bad, list_filenames: Some(["#not-a-filename", "b.raw"]), }
-  let comment = Ok(@moon-nrrd.assemble_multi_file(bad, b"\x00\xff")) catch {
-    error => Err(error)
+}
+
+///|
+test "LIST preserves literal filenames after the header comment section" {
+  let fixtures = Map([
+    (" part.raw", b"\x2a"),
+    ("part.raw", b"\x11"),
+    ("#slice.raw", b"\x2a"),
+  ])
+  for name in [" part.raw", "#slice.raw"] {
+    let header = multi_header(
+      "uint8",
+      "raw",
+      "1",
+      "LIST\r\n\{name}",
+      extra="# header comment\r\n",
+    )
+    assert_eq(header.comments, Some(["# header comment"]))
+    assert_eq(@moon-nrrd.multi_file_names(header), Some([name]))
+    let chunks = @moon-nrrd.multi_file_names(header)
+      .unwrap()
+      .map(file => fixtures[file])
+    let payload = @moon-nrrd.reassemble_multi_file_data(chunks, header)
+    assert_eq(@moon-nrrd.decode_data(payload, header), [42.0])
+    let (head, files) = @moon-nrrd.assemble_multi_file(header, payload)
+    assert_eq(files, [(name, b"\x2a")])
+    let (read, data) = split_multi_files(head, files)
+    assert_eq(read.comments, header.comments)
+    assert_eq(@moon-nrrd.decode_data(data, read), [42.0])
   }
-  assert_true(comment is Err(_))
+}
+
+///|
+test "single detached filename may contain a literal percent and spaces" {
+  let name = "scan% ready set one.raw"
+  let header = multi_header("uint8", "raw", "1", name)
+  assert_eq(header.data_file, Some(name))
+  assert_true(@moon-nrrd.multi_file_names(header) is None)
+  let (head, payload) = @moon-nrrd.assemble_detached(header, [42.0])
+  let read = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(head))
+  assert_eq(read.data_file, Some(name))
+  assert_true(@moon-nrrd.multi_file_names(read) is None)
+  assert_eq(@moon-nrrd.decode_data(payload, read), [42.0])
 }
 
 ///|

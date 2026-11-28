@@ -19,7 +19,7 @@ fn is_decimal_digit(c : Char) -> Bool {
 }
 
 ///|
-fn sequence_has_conversion(format : String) -> Bool {
+fn sequence_conversion_start(format : String) -> Int32? {
   let mut at = 0
   while at + 1 < format.length() {
     if format.get_char(at) != Some('%') {
@@ -27,14 +27,10 @@ fn sequence_has_conversion(format : String) -> Bool {
     } else if char_at(format, at + 1) == '%' {
       at += 2
     } else {
-      at += 1
-      while at < format.length() && is_decimal_digit(char_at(format, at)) {
-        at += 1
-      }
-      return at < format.length() && char_at(format, at) == 'd'
+      return Some(at + 1)
     }
   }
-  false
+  None
 }
 
 ///|
@@ -55,8 +51,19 @@ fn parse_file_sequence(desc : String) -> FileSequence? raise NrrdError {
     return None
   }
   let format = fields[0]
-  if !sequence_has_conversion(format) &&
-    !(fields.length() >= 4 && format.contains("%")) {
+  let mut conversion = match sequence_conversion_start(format) {
+    Some(at) => at
+    None => return None
+  }
+  while format.get_char(conversion) is Some(c) && is_decimal_digit(c) {
+    conversion += 1
+  }
+  // Reserve a bad conversion only when followed by the three range integers.
+  let has_range = fields.length() >= 4 &&
+    parse_int_str(fields[1]) is Some(_) &&
+    parse_int_str(fields[2]) is Some(_) &&
+    parse_int_str(fields[3]) is Some(_)
+  if format.get_char(conversion) != Some('d') && !has_range {
     return None
   }
   if fields.length() != 4 && fields.length() != 5 {

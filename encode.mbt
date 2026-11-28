@@ -551,9 +551,9 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
       None => out.write_string("data file: LIST\n")
     }
     for name in names {
-      check_line_value_trimmed(name, "LIST filename")
-      if name.is_empty() || name.has_prefix("#") {
-        raise NrrdError("invalid LIST filename '\{name}'")
+      check_line_value(name, "LIST filename")
+      if name.is_empty() {
+        raise NrrdError("empty LIST filename")
       }
       out.write_string("\{name}\n")
     }
