@@ -394,7 +394,7 @@ fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
 ///| and spatial legality) and every string field against injection
 ///| (see module doc) before emitting anything. key:=value pairs and
 ///| comments carried by NrrdHeader are replayed (after the standard
-///| fields, comments last); unknown `field: desc` lines are not
+///| fields and ahead of any terminal LIST); unknown field lines are not
 ///| carried by NrrdHeader and are never replayed here. Field
 ///| specification ordering follows the canonical order above — the
 ///| spec only requires "the exact same NRRD header, up to field
@@ -404,7 +404,15 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
   // string BEFORE semantic validation or formatting (必修 1): a
   // non-ASCII code point must always raise, regardless of which
   // field carries it or what other legality rules apply.
-  match h.data_file {
+  let sequence = file_sequence_for_header(h)
+  let data_file = h.data_file.map(name => {
+    if is_list_header(h) || sequence is Some(_) {
+      name.replace_all(old="\t", new=" ")
+    } else {
+      name
+    }
+  })
+  match data_file {
     Some(name) => check_line_value_trimmed(name, "data file")
     None => ()
   }
@@ -506,8 +514,17 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
     Some(c) => out.write_string("content: \{c}\n")
     None => ()
   }
-  match h.data_file {
-    Some(name) => out.write_string("data file: \{name}\n")
+  match data_file {
+    Some(name) if !is_list_header(h) => {
+      if is_list_desc(name) {
+        raise NrrdError("data file LIST requires a filename list")
+      }
+      if sequence is Some(layout) {
+        ignore(layout.values_per_file(h))
+      }
+      out.write_string("data file: \{name}\n")
+    }
+    Some(_) => ()
     None => ()
   }
   match h.keyvals {
@@ -527,7 +544,25 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
       }
     None => ()
   }
-  out.to_string()
+  if h.list_filenames is Some(names) {
+    ignore(list_values_per_file(h, names.length()))
+    match h.data_file_subdim {
+      Some(subdim) => out.write_string("data file: LIST \{subdim}\n")
+      None => out.write_string("data file: LIST\n")
+    }
+    for name in names {
+      check_line_value_trimmed(name, "LIST filename")
+      if name.is_empty() || name.has_prefix("#") {
+        raise NrrdError("invalid LIST filename '\{name}'")
+      }
+      out.write_string("\{name}\n")
+    }
+  }
+  let text = out.to_string()
+  if text.length() > max_header_bytes() {
+    raise NrrdError("header too large: \{text.length()} bytes")
+  }
+  text
 }
 
 ///| `measurement frame` descriptor: columns delimited by whitespace
@@ -939,6 +974,9 @@ pub fn assemble_attached(
   values : Array[Double],
   budget~ : Int = max_encode_elements(),
 ) -> Bytes raise NrrdError {
+  if is_list_header(h) {
+    raise NrrdError("attached output must not declare a LIST")
+  }
   match h.data_file {
     Some(_) => raise NrrdError(
       "attached output must not declare a data file (host chose attached layout)",
@@ -960,6 +998,7 @@ pub fn assemble_detached(
   values : Array[Double],
   budget~ : Int = max_encode_elements(),
 ) -> (Bytes, Bytes) raise NrrdError {
+  reject_multi_file_output(h)
   match h.data_file {
     None => raise NrrdError(
       "detached output requires a data file name (host-assigned)",

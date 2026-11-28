@@ -195,11 +195,11 @@ fn split_ws_tokens(s : String) -> Array[String] {
   let n = s.length()
   let mut i = 0
   while i < n {
-    while i < n && is_ws(char_at(s, i)) {
+    while i < n && (s.get_char(i) is Some(c) && is_ws(c)) {
       i = i + 1
     }
     let start = i
-    while i < n && !is_ws(char_at(s, i)) {
+    while i < n && !(s.get_char(i) is Some(c) && is_ws(c)) {
       i = i + 1
     }
     if i > start {
@@ -693,20 +693,19 @@ fn validate_block_fields(h : NrrdHeader) -> Unit raise NrrdError {
 ///| Enforces the header-length budget directly (G2 v2 §7.2: not
 ///| only at the split_header_body entry).
 ///| Detect the LIST form of the `data file` descriptor (spec §3):
-///| the descriptor is exactly "LIST" or starts with "LIST " followed
+///| the descriptor is exactly "LIST" or starts with "LIST" and whitespace
 ///| by an optional subdim integer. A single detached file that
 ///| happens to be named "LIST" is spelled "./LIST" and does NOT
 ///| match.
 fn is_list_desc(desc : String) -> Bool {
-  desc == "LIST" || desc.has_prefix("LIST ")
+  desc == "LIST" || desc.has_prefix("LIST ") || desc.has_prefix("LIST\t")
 }
 
 ///| Parse header text (NRRD0005). Handles the LIST form of
 ///| `data file:` by collecting subsequent bare filename lines into
 ///| `list_filenames` (spec §3: one filename per line after the
 ///| LIST field specification, until EOF or a blank line). The LIST
-///| field specification must be the last field in the header —
-///| any `field: desc` line after it is rejected.
+///| field specification must be the last field in the header.
 pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
   if text.length() > max_header_bytes() {
     raise NrrdError("header too large: \{text.length()} bytes")
@@ -970,5 +969,8 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
     comments,
   }
   validate_header(h)
+  if file_sequence_for_header(h) is Some(sequence) {
+    ignore(sequence.values_per_file(h))
+  }
   h
 }

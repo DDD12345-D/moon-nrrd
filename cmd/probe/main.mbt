@@ -98,18 +98,31 @@ fn read_bytes(path : String) -> Bytes raise @nrrd.NrrdError {
 }
 
 ///|
+fn read_detached_fixture(path : String, name : String) -> Bytes raise @nrrd.NrrdError {
+  if !is_safe_data_file(name) {
+    raise @nrrd.NrrdError("detached data file path refused: \{name}")
+  }
+  read_bytes(join_path(dirname(path), name))
+}
+
+///|
 fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
   let raw = read_bytes(path)
   let (header_bytes, body_bytes) = @nrrd.split_header_body(raw)
   let h = @nrrd.parse_header(@nrrd.bytes_to_ascii(header_bytes))
-  let data_bytes = match h.data_file {
-    Some(rel) => {
-      if !is_safe_data_file(rel) {
-        raise @nrrd.NrrdError("detached data file path refused: \{rel}")
+  let data_bytes = match @nrrd.multi_file_names(h) {
+    Some(names) => {
+      let chunks : Array[Bytes] = []
+      for name in names {
+        chunks.push(read_detached_fixture(path, name))
       }
-      read_bytes(join_path(dirname(path), rel))
+      @nrrd.reassemble_multi_file_data(chunks, h)
     }
-    None => body_bytes
+    None =>
+      match h.data_file {
+        Some(name) => read_detached_fixture(path, name)
+        None => body_bytes
+      }
   }
   let values = @nrrd.decode_data(data_bytes, h)
   let out = StringBuilder()

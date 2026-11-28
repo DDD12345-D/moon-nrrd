@@ -135,6 +135,9 @@ pub fn assemble_attached_blocks(
   blocks : Array[Bytes],
   budget~ : Int = max_encode_elements(),
 ) -> Bytes raise NrrdError {
+  if is_list_header(h) {
+    raise NrrdError("attached output must not declare a LIST")
+  }
   match h.data_file {
     Some(_) => raise NrrdError(
       "attached output must not declare a data file (host chose attached layout)",
@@ -153,6 +156,7 @@ pub fn assemble_detached_blocks(
   blocks : Array[Bytes],
   budget~ : Int = max_encode_elements(),
 ) -> (Bytes, Bytes) raise NrrdError {
+  reject_multi_file_output(h)
   match h.data_file {
     None => raise NrrdError(
       "detached output requires a data file name (host-assigned)",

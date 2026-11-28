@@ -12,6 +12,8 @@ pub fn assemble_detached(NrrdHeader, Array[Double], budget? : Int32) -> (Bytes, 
 
 pub fn assemble_detached_blocks(NrrdHeader, Array[Bytes], budget? : Int32) -> (Bytes, Bytes) raise NrrdError
 
+pub fn assemble_multi_file(NrrdHeader, Bytes) -> (Bytes, Array[(String, Bytes)]) raise NrrdError
+
 pub fn bytes_to_ascii(Bytes) -> String
 
 pub fn crop_data(NrrdData, Array[Int32], Array[Int32], budget? : Int32) -> NrrdData raise NrrdError
@@ -56,6 +58,8 @@ pub fn list_subdim(NrrdHeader) -> Int32
 
 pub fn list_values_per_file(NrrdHeader, Int32) -> Int32 raise NrrdError
 
+pub fn multi_file_names(NrrdHeader) -> Array[String]? raise NrrdError
+
 pub fn normalize_encoding(String) -> String raise NrrdError
 
 pub fn normalize_type(String) -> String raise NrrdError
@@ -67,6 +71,8 @@ pub fn parse_header(String) -> NrrdHeader raise NrrdError
 pub fn parse_uint64_str(String) -> UInt64?
 
 pub fn reassemble_list_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
+
+pub fn reassemble_multi_file_data(Array[Bytes], NrrdHeader) -> Bytes raise NrrdError
 
 pub fn slice_data(NrrdData, Int32, Int32, budget? : Int32) -> NrrdData raise NrrdError
 

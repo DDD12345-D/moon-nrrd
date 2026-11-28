@@ -14,20 +14,21 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
   / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw 逐字节往返）**。
-- **编码**：raw（little/big endian）、ascii；attached / detached 数据文件
-  读写，LIST 多文件数据文件仅读取（写出见阶段 B2 计划）。hex / gzip /
-  bzip2（可选压缩，规范允许但本库显式拒绝）、
-  格式序列、line/byte skip 显式拒绝（阶段 B/C 计划）。
+- **编码**：raw（little/big endian）、ASCII。开发分支的 B2 支持内嵌、
+  单文件分离、LIST 与格式化文件名序列读写。hex / gzip / bzip2 和非零
+  line/byte skip 仍在计划中。
   block + ascii 不兼容（规范 §5），拒绝。
-- **LIST 多文件读取**：`data file: LIST [subdim]`——逐片校验（raw 按字节数
-  / ascii 按 token 数）、分片间空格防粘连、缺片/长度/计数错误拒绝。
+- **多文件**：`data file: LIST [subdim]` 或 `data file: fmt min max step [subdim]`。
+  逐片核对 raw 字节数或 ASCII token 数，分片顺序沿用最快轴约定。
+  一维数组省略 subdim 时每片一个元素。序列兼容 Teem 的单个 `%d`、
+  数字宽度（如 `%03d`）和 `%%`，宽度上限 1024，展开文件名预算 1 MiB。
 - **读侧**：magic 整行严格比对（仅 `NRRD0005`）；标准字段按别名/大小写
   归一后唯一（重复即拒）；`key:=value` 按规范允许重复（后值覆盖），键值
   按 §1.2 反转义后保存；注释按原始行内容保存（零长度注释行按规范忽略）。
 - **写侧**：`format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached`（无 IO，attached/detached 对称写出）；
   `format_keyval_line` 提供 key:=value 规范转义工具。keyvals 与 comments
-  随头回放（注释置尾、字段序 canonical；语义往返，非原始字节复刻）。
+  随头回放（普通头部注释置尾，LIST 头部注释放在清单前。字段含义语义往返）。
 - **元数据保真**：labels / kinds / centers / space units / sample units /
   measurement frame / key:=value / 注释 读入→写回逐项保真（按字段含义；
   注释按原文行内容）。min/max、old min/old max、spacings、thicknesses、
@@ -79,8 +80,17 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 使用已安装的 MoonBit 工具链，从仓库根目录运行：
 
 ```sh
-# 前轮（0.3.0）案例：LIST 分片重组（raw + ascii，12/12）
+# LIST 分片重组及一维、raw block 回归
 moon test --target js list_test.mbt
+moon test --target wasm list_test.mbt
+
+# LIST 写出、格式化序列读写及极值组合
+moon test --target js multi_file_test.mbt
+moon test --target wasm multi_file_test.mbt
+
+# 生成可供外部读回的合成文件，先创建输出目录
+mkdir b2-fixtures
+moon run --target js cmd/multi-file-probe -- b2-fixtures
 
 # 前轮（0.3.0）案例：int64/uint64 无损读写（20/20）
 moon test --target js int64_test.mbt
@@ -99,8 +109,17 @@ moon test --target js keyval_test.mbt
 moon run --target js cmd/case-probe
 ```
 
-全量测试：`moon test --target js`（303/303）；`moon test --target wasm`（303/303）；
+全量测试：`moon test --target js`、`moon test --target wasm`；
 `moon check --deny-warn` 零告零错。
+
+## 多文件 API
+
+读取时先解析头部，再调用 `multi_file_names(header)`。宿主按返回顺序读取
+各分片，交给 `reassemble_multi_file_data(chunks, header)`；随后按类型
+调用对应解码函数。写出时用对应的 `encode_*` 生成载荷，再调用
+`assemble_multi_file(header, payload)`，把返回的头部及有序文件名和字节对
+交给宿主写出。宿主负责解析路径和文件访问边界。LIST 写出时，标准字段、键值
+和注释全部在 `data file: LIST` 之前。
 
 ## 已知口径边界
 
@@ -121,7 +140,6 @@ moon run --target js cmd/case-probe
   `data file` 声明，路径安全与"名实一致"是宿主责任。
 - **64 位整型的 crop_data/slice_data 待做**：NrrdData 当前仅携带
   `Array[Double]`；64 位数据裁剪/切片需扩展载体（读写已验证无损）。
-- **LIST 写出与格式序列读写待做**（阶段 B/C）。
 - 读端 `labels` 解析按规范仅识别 `\"` 转义；pynrrd 用 POSIX shlex（会把
   `\\` 折叠）——含反斜杠的 labels 在两实现间可能不一致（写侧拒绝产生
   此类输出）。

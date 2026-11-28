@@ -7,7 +7,7 @@ fastest axis); 64-bit integers use native `Int64` / `UInt64` (no Double
 intermediary). The core layer performs no file IO — assembly APIs return
 bytes and strings only.
 
-## Current scope (v0.3+)
+## Current development scope
 
 - **Types**: int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   via `Double` carrier; int64 / uint64 via native `decode_int64` /
@@ -16,24 +16,27 @@ bytes and strings only.
   **block (standard fixed-size opaque elements, spec §5)** via
   `decode_block` / `encode_block` / `assemble_attached_blocks` /
   `assemble_detached_blocks` (`Array[Bytes]` carrier, raw verbatim bytes)
-- **Encodings**: raw (little/big endian), ascii; attached / detached data
-  files read+write, LIST multi-file data files read-only (write planned,
-  stage B2). hex / gzip / bzip2 (optional compressions, valid per
-  spec but explicitly rejected here) and block+ascii (impossible per spec §5)
+- **Encodings**: raw (little/big endian) and ASCII. The B2 development
+  branch reads and writes attached, single-file detached, LIST, and formatted
+  sequence layouts. hex / gzip / bzip2 and nonzero skips remain planned.
+  Block elements use raw.
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
   by alias/case and unique (duplicates rejected); `key:=value` custom keys
   follow the spec (last value wins, §1.2 unescaping on read); comments stored
   as raw lines (zero-length comment strings ignored per spec)
-- **LIST multi-file read**: `data file: LIST [subdim]` — per-chunk validation
-  (raw byte count / ascii token count), boundary-safe concatenation, missing
-  file and size mismatch rejection
+- **Multi-file layouts**: `data file: LIST [subdim]` and
+  `data file: fmt min max step [subdim]`. Shard validation checks raw byte
+  lengths and ASCII token counts. The implicit subdim for a 1-D array gives
+  one value per file. Teem-style sequences support one `%d` conversion,
+  optional decimal width (up to 1024), and `%%`. Expanded filenames are
+  bounded to a 1 MiB budget.
 - **Write**: `format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached` (no IO, symmetric attached/detached output, NRRD0005);
   `format_keyval_line` provides spec-escaped key:=value tooling (key edge
   whitespace is part of the key and preserved; keys may share names with
   standard fields — distinct namespaces per spec §1.2); keyvals and
-  comments are replayed (comments last, canonical field order — semantic
-  round-trip, not raw-byte replay)
+  comments are replayed in canonical order, ahead of a terminal LIST
+  when present.
 - **Metadata fidelity**: labels / kinds / centers / space units / sample units
   / measurement frame / key:=value / comments round-trip by field meaning
   (comments by raw line content). min/max, old min/old max, spacings,
@@ -57,8 +60,15 @@ bytes and strings only.
 Use the installed MoonBit toolchain. Run from the repository root:
 
 ```sh
-# 1. LIST sharding reassembly (raw + ascii, 12/12) — 0.3.0 round
+# LIST and formatted-sequence regressions
 moon test --target js list_test.mbt
+moon test --target wasm list_test.mbt
+moon test --target js multi_file_test.mbt
+moon test --target wasm multi_file_test.mbt
+
+# Generate synthetic files for an independent reader
+mkdir b2-fixtures
+moon run --target js cmd/multi-file-probe -- b2-fixtures
 
 # 2. int64/uint64 lossless round-trip (20/20) — 0.3.0 round
 moon test --target js int64_test.mbt
@@ -78,14 +88,19 @@ moon test --target js keyval_test.mbt
 moon run --target js cmd/case-probe
 ```
 
-Full suite: `moon test --target js` (303/303);
-`moon test --target wasm` (303/303); `moon check --deny-warn` clean.
+Full suite: `moon test --target js`, `moon test --target wasm` and
+`moon check --deny-warn`.
+
+For multi-file input, parse the header and call `multi_file_names(header)`.
+Pass the bytes read in that order to `reassemble_multi_file_data(chunks, header)`,
+then use the corresponding decoder. To write, encode the values and call
+`assemble_multi_file(header, payload)`. The host writes the returned header
+and ordered filename/bytes pairs. The host also owns path resolution.
 
 ## Planned (not yet implemented)
 
 - world-coordinate API (`world = origin + Σ idx·dir`)
 - 64-bit integer data ops (`crop_data` / `slice_data` on Int64/UInt64 arrays)
-- LIST / format-sequence multi-file writing
 - unknown `field: desc` line preservation; §1.5 fidelity for min/max,
   old min/old max, spacings, thicknesses, axis mins/axis maxs, units
 - line/byte skip support; hex / gzip / bzip2 optional encodings
@@ -100,9 +115,9 @@ Full suite: `moon test --target js` (303/303);
 - Metadata round-trip is semantic, not raw-byte: canonical field order
   (spec §1.5 allows "up to field specification ordering"), spatial vectors
   printed in normalized `x.0` decimal (parsed values unchanged), comments
-  replayed at header end, key:=value escaping regenerated per §1.2
-- Format-sequence multi-file and line/byte skip are explicitly rejected
-  (planned)
+  placed before the filename list for LIST, key:=value escaping regenerated
+  per §1.2
+- Nonzero line/byte skip is rejected.
 - NaN payload/signaling bits are not preserved (semantic nan==nan only)
 
 ## Usage

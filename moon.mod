@@ -23,7 +23,7 @@ keywords = ["nrrd", "nhdr", "scientific", "imaging", "voxel", "grid", "teem", "p
 
 preferred_target = "wasm"
 
-description = "Pure MoonBit NRRD read-write library: NRRD0005 header parse, data decode, symmetric serialization (10 numeric types incl. int64/uint64 lossless + block fixed-size opaque elements, raw LE/BE + ASCII; attached/detached write, LIST multi-file read), round-trip of centers, sample units, measurement frame, key:=value custom pairs and comments, crop/slice data ops with spatial metadata updates"
+description = "Pure MoonBit NRRD0005 read-write library: ten numeric types and raw opaque blocks, raw LE/BE and ASCII, attached and detached layouts including LIST and filename sequences, metadata round-trip, and spatial crop/slice"
 
 import {
   "moonbitlang/x@0.5.7",

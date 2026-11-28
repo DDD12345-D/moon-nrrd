@@ -1,20 +1,38 @@
 ///| NRRD LIST detached data file reassembly (spec §3).
+
 ///| The LIST form (`data file: LIST [<subdim>]`) lists one filename
+
 ///| per line after the field specification. Each file holds a chunk
+
 ///| of the full array in linear order (sizes[0] fastest). This module
+
 ///| validates the chunk layout and concatenates them into the full
+
 ///| payload. No file IO — the host reads the bytes and passes them in.
+
 ///|
+
 ///| subdim semantics (spec §3):
+
 ///| - default: each file holds one slice along the slowest axis
+
 ///|   (per-file dimension D-1);
+
 ///| - subdim = k in [1, D): each file holds the k fastest axes;
+
 ///|   file count = product of the D-k slowest axes;
+
 ///| - subdim = D: equal-sized slabs along the slowest axis; the
+
 ///|   number of slabs must divide the slowest-axis sample count.
 
-///| Overflow-safe product of a slice of sizes[lo..hi).
-fn product_range(sizes : Array[Int], lo : Int, hi : Int) -> Int raise NrrdError {
+///|
+/// Overflow-safe product of a slice of sizes[lo..hi).
+fn product_range(
+  sizes : Array[Int32],
+  lo : Int32,
+  hi : Int32,
+) -> Int32 raise NrrdError {
   let mut acc = 1
   for idx = lo; idx < hi; idx = idx + 1 {
     let s = sizes[idx]
@@ -30,9 +48,12 @@ fn product_range(sizes : Array[Int], lo : Int, hi : Int) -> Int raise NrrdError 
 }
 
 ///| Raw item size in bytes for a canonical type name (including
+
 ///| 64-bit integer types). Mirrors decode.item_size but is public
-///| so the reassembly layer can pre-check chunk sizes.
-pub fn nrrd_item_size(t : String) -> Int raise NrrdError {
+
+///|
+/// so the reassembly layer can pre-check chunk sizes.
+pub fn nrrd_item_size(t : String) -> Int32 raise NrrdError {
   match t {
     "int8" | "uint8" => 1
     "int16" | "uint16" => 2
@@ -42,13 +63,15 @@ pub fn nrrd_item_size(t : String) -> Int raise NrrdError {
   }
 }
 
-///| True when the header uses the LIST form of `data file`.
+///|
+/// True when the header uses the LIST form of `data file`.
 pub fn is_list_header(h : NrrdHeader) -> Bool {
   h.list_filenames is Some(_)
 }
 
-///| Effective subdim: explicit `data_file_subdim` or default D-1.
-pub fn list_subdim(h : NrrdHeader) -> Int {
+///|
+/// Effective subdim: explicit `data_file_subdim` or default D-1.
+pub fn list_subdim(h : NrrdHeader) -> Int32 {
   match h.data_file_subdim {
     Some(v) => v
     None => h.dimension - 1
@@ -56,12 +79,21 @@ pub fn list_subdim(h : NrrdHeader) -> Int {
 }
 
 ///| Validate the LIST layout for `nfiles` data chunks and return the
+
 ///| number of values each chunk must contain.
+
 ///| - subdim = k < D: file count must equal product(sizes[k..D]);
+
 ///|   values per file = product(sizes[0..k]).
+
 ///| - subdim = D: nfiles must be positive and divide sizes[D-1];
-///|   values per file = total / nfiles.
-pub fn list_values_per_file(h : NrrdHeader, nfiles : Int) -> Int raise NrrdError {
+
+///|
+///   values per file = total / nfiles.
+pub fn list_values_per_file(
+  h : NrrdHeader,
+  nfiles : Int32,
+) -> Int32 raise NrrdError {
   let d = h.dimension
   if d < 1 {
     raise NrrdError("invalid dimension \{d}")
@@ -76,6 +108,7 @@ pub fn list_values_per_file(h : NrrdHeader, nfiles : Int) -> Int raise NrrdError
   if nfiles <= 0 {
     raise NrrdError("no data files")
   }
+  let total = product_count(h.sizes)
   if subdim < d {
     let expected = product_range(h.sizes, subdim, d)
     if nfiles != expected {
@@ -88,48 +121,71 @@ pub fn list_values_per_file(h : NrrdHeader, nfiles : Int) -> Int raise NrrdError
     // subdim == D: equal slabs along the slowest axis.
     let slowest = h.sizes[d - 1]
     if slowest % nfiles != 0 {
-      raise NrrdError(
-        "\{nfiles} slabs do not divide slowest axis \{slowest}",
-      )
-    }
-    let total = product_range(h.sizes, 0, d)
-    if total % nfiles != 0 {
-      raise NrrdError("\{nfiles} does not divide total \{total}")
+      raise NrrdError("\{nfiles} slabs do not divide slowest axis \{slowest}")
     }
     total / nfiles
   }
 }
 
-///| Count whitespace-separated tokens in a byte buffer (ASCII values).
-fn count_ascii_tokens(data : Bytes) -> Int {
-  let n = data.length()
+///|
+fn check_multi_file_encoding(h : NrrdHeader) -> String raise NrrdError {
+  validate_header(h)
+  if h.line_skip != 0 || h.byte_skip != 0 {
+    raise NrrdError(
+      "line skip/byte skip are not supported (got \{h.line_skip}/\{h.byte_skip})",
+    )
+  }
+  let encoding = normalize_encoding(h.encoding)
+  check_supported_encoding(encoding)
+  encoding
+}
+
+///|
+fn raw_file_size(h : NrrdHeader, values : Int32) -> Int32 raise NrrdError {
+  let kind = normalize_type(h.type_name)
+  let width = if kind == "block" {
+    let (_, width) = check_block_header(h)
+    width
+  } else {
+    nrrd_item_size(kind)
+  }
+  if values > 2147483647 / width {
+    raise NrrdError("per-file byte size overflow")
+  }
+  values * width
+}
+
+///|
+fn skip_ascii_space(data : Bytes, start : Int32) -> Int32 {
+  let mut pos = start
+  while pos < data.length() && is_ws_byte(data[pos]) {
+    pos += 1
+  }
+  pos
+}
+
+///|
+fn ascii_token_end(data : Bytes, start : Int32) -> Int32 {
+  let mut pos = start
+  while pos < data.length() && !is_ws_byte(data[pos]) {
+    pos += 1
+  }
+  pos
+}
+
+///|
+fn count_ascii_tokens(data : Bytes) -> Int32 {
+  let mut at = skip_ascii_space(data, 0)
   let mut count = 0
-  let mut i = 0
-  while i < n {
-    while i < n && is_ws_byte(data[i]) {
-      i = i + 1
-    }
-    if i >= n {
-      break
-    }
-    count = count + 1
-    while i < n && !is_ws_byte(data[i]) {
-      i = i + 1
-    }
+  while at < data.length() {
+    count += 1
+    at = skip_ascii_space(data, ascii_token_end(data, at))
   }
   count
 }
 
-///| Validate and concatenate LIST data chunks into the full payload.
-///| Raw encoding: each chunk's byte length must equal
-///| values_per_file × item_size exactly.
-///| ASCII encoding: each chunk's token count must equal
-///| values_per_file exactly (per-chunk value counting); chunks are
-///| joined with a single space so that a chunk ending without
-///| trailing whitespace cannot merge its last token with the next
-///| chunk's first.
-///| Raises on chunk-count mismatch, per-chunk size/count mismatch,
-///| or any layout error.
+///|
+/// LIST compatibility entry point. See reassemble_multi_file_data.
 pub fn reassemble_list_data(
   chunks : Array[Bytes],
   h : NrrdHeader,
@@ -137,90 +193,115 @@ pub fn reassemble_list_data(
   if !is_list_header(h) {
     raise NrrdError("header is not in LIST form")
   }
-  let vpf = list_values_per_file(h, chunks.length())
-  let is_raw = h.encoding == "raw"
-  // Per-chunk validation
-  for idx = 0; idx < chunks.length(); idx = idx + 1 {
-    let name = match h.list_filenames {
-      Some(names) =>
-        if idx < names.length() {
-          names[idx]
-        } else {
-          "<chunk \{idx}>"
-        }
-      None => "<chunk \{idx}>"
+  reassemble_multi_file_data(chunks, h)
+}
+
+///| Validate and join a LIST or formatted sequence in filename order.
+
+///| Each raw shard must have its exact byte length. Each ASCII shard
+
+///|
+/// must have its exact token count and is separated by one space.
+pub fn reassemble_multi_file_data(
+  chunks : Array[Bytes],
+  h : NrrdHeader,
+) -> Bytes raise NrrdError {
+  let (names, values) = match multi_file_layout(h) {
+    Some(layout) => layout
+    None => raise NrrdError("expected a LIST or formatted sequence")
+  }
+  if chunks.length() != names.length() {
+    raise NrrdError(
+      "expected \{names.length()} data files, got \{chunks.length()}",
+    )
+  }
+  let raw = check_multi_file_encoding(h) == "raw"
+  let expected = if raw { raw_file_size(h, values) } else { values }
+  let unit_name = if raw { "bytes" } else { "values" }
+  let mut total = if raw { 0L } else { (chunks.length() - 1).to_int64() }
+  for i in 0..<chunks.length() {
+    let chunk = chunks[i]
+    let actual = if raw { chunk.length() } else { count_ascii_tokens(chunk) }
+    if expected != actual {
+      raise NrrdError(
+        "data file '\{names[i]}': expected \{expected} \{unit_name}, got \{actual}",
+      )
     }
-    if is_raw {
-      let item = if h.type_name == "block" {
-        let (_, block_size) = check_block_header(h)
-        block_size
-      } else {
-        nrrd_item_size(h.type_name)
-      }
-      if vpf > 2147483647 / item {
-        raise NrrdError("per-file byte size overflow")
-      }
-      let need = vpf * item
-      let got = chunks[idx].length()
-      if got != need {
-        raise NrrdError(
-          "data file '\{name}': expected \{need} bytes, got \{got}",
-        )
-      }
-    } else {
-      // ASCII: per-chunk token count must match exactly
-      let got = count_ascii_tokens(chunks[idx])
-      if got != vpf {
-        raise NrrdError(
-          "data file '\{name}': expected \{vpf} values, got \{got}",
-        )
-      }
+    total += chunk.length().to_int64()
+  }
+  if total > 2147483647L {
+    raise NrrdError("total byte size overflow")
+  }
+  let output = Array::make(total.to_int(), b' ')
+  let mut cursor = 0
+  for i in 0..<chunks.length() {
+    let chunk = chunks[i]
+    for byte in chunk {
+      output[cursor] = byte
+      cursor += 1
+    }
+    if !raw && i < chunks.length() - 1 {
+      cursor += 1
     }
   }
-  // Concatenate
-  if is_raw {
-    let mut total = 0
-    for chunk in chunks {
-      total = total + chunk.length()
-      if total < 0 {
-        raise NrrdError("total byte size overflow")
+  Bytes::from_array(output)
+}
+
+///| Write a LIST or formatted sequence from an already encoded payload.
+
+///| Use the matching encode function first. Returns header bytes and
+
+///|
+/// ordered (filename, shard bytes) pairs for the host to write.
+pub fn assemble_multi_file(
+  h : NrrdHeader,
+  payload : Bytes,
+) -> (Bytes, Array[(String, Bytes)]) raise NrrdError {
+  let (names, values) = match multi_file_layout(h) {
+    Some(layout) => layout
+    None => raise NrrdError("expected a LIST or formatted sequence")
+  }
+  if is_list_header(h) {
+    let seen : Set[String] = Set([])
+    for name in names {
+      if seen.contains(name) {
+        raise NrrdError("duplicate LIST output filename '\{name}'")
       }
+      seen.add(name)
     }
-    let arr : Array[Byte] = Array::make(total, b'\x00')
-    let mut at = 0
-    for chunk in chunks {
-      for i = 0; i < chunk.length(); i = i + 1 {
-        arr[at] = chunk[i]
-        at = at + 1
-      }
+  }
+  let head = ascii_to_bytes(format_header(h))
+  let raw = check_multi_file_encoding(h) == "raw"
+  let files : Array[(String, Bytes)] = []
+  if raw {
+    let count = raw_file_size(h, values)
+    let expected = count.to_int64() * names.length().to_int64()
+    if payload.length().to_int64() != expected {
+      raise NrrdError(
+        "expected \{expected} payload bytes, got \{payload.length()}",
+      )
     }
-    Bytes::from_array(arr)
+    for i in 0..<names.length() {
+      let start = i * count
+      files.push((names[i], payload[start:start + count].to_owned()))
+    }
   } else {
-    // ASCII: join chunks with a single space to prevent token merging
-    // when a chunk has no trailing whitespace.
-    let mut total = 0
-    for idx = 0; idx < chunks.length(); idx = idx + 1 {
-      total = total + chunks[idx].length()
-      if idx < chunks.length() - 1 {
-        total = total + 1 // separator
+    let mut cursor = skip_ascii_space(payload, 0)
+    for name in names {
+      let start = cursor
+      let mut end = cursor
+      for _ in 0..<values {
+        if cursor == payload.length() {
+          raise NrrdError("not enough ASCII values for data file '\{name}'")
+        }
+        end = ascii_token_end(payload, cursor)
+        cursor = skip_ascii_space(payload, end)
       }
-      if total < 0 {
-        raise NrrdError("total byte size overflow")
-      }
+      files.push((name, payload[start:end].to_owned()))
     }
-    let arr : Array[Byte] = Array::make(total, b'\x20')
-    let mut at = 0
-    for idx = 0; idx < chunks.length(); idx = idx + 1 {
-      let chunk = chunks[idx]
-      for i = 0; i < chunk.length(); i = i + 1 {
-        arr[at] = chunk[i]
-        at = at + 1
-      }
-      if idx < chunks.length() - 1 {
-        arr[at] = b'\x20' // space separator between chunks
-        at = at + 1
-      }
+    if cursor != payload.length() {
+      raise NrrdError("extra ASCII values after the last data file")
     }
-    Bytes::from_array(arr)
   }
+  (head, files)
 }
