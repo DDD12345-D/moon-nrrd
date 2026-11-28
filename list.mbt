@@ -70,7 +70,7 @@ pub fn list_values_per_file(h : NrrdHeader, nfiles : Int) -> Int raise NrrdError
     raise NrrdError("sizes count mismatch")
   }
   let subdim = list_subdim(h)
-  if subdim < 1 || subdim > d {
+  if h.data_file_subdim is Some(_) && (subdim < 1 || subdim > d) {
     raise NrrdError("subdim \{subdim} out of range [1, \{d}]")
   }
   if nfiles <= 0 {
@@ -151,7 +151,12 @@ pub fn reassemble_list_data(
       None => "<chunk \{idx}>"
     }
     if is_raw {
-      let item = nrrd_item_size(h.type_name)
+      let item = if h.type_name == "block" {
+        let (_, block_size) = check_block_header(h)
+        block_size
+      } else {
+        nrrd_item_size(h.type_name)
+      }
       if vpf > 2147483647 / item {
         raise NrrdError("per-file byte size overflow")
       }

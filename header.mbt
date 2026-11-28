@@ -902,7 +902,8 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
           let rest = slice_str(desc, 4, desc.length()).trim().to_owned()
           if !rest.is_empty() {
             match parse_int_str(rest) {
-              Some(v) => data_file_subdim = Some(v)
+              Some(v) if v > 0 => data_file_subdim = Some(v)
+              Some(_) => raise NrrdError("data file LIST: explicit subdim must be positive")
               None => raise NrrdError("data file LIST: cannot parse subdim '\{rest}'")
             }
           }

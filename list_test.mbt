@@ -61,6 +61,42 @@ fn reassemble_err(
   }
 }
 
+///|
+test "LIST reads raw blocks in filename order" {
+  let header = @moon-nrrd.parse_header(
+    "NRRD0005\ntype: block\nblock size: 3\ndimension: 2\nsizes: 1 2\nencoding: raw\ndata file: LIST\na.raw\nb.raw\n",
+  )
+  let first = b"\x00\x7f\xff"
+  let second = b"\x10\x20\x30"
+  let payload = @moon-nrrd.reassemble_list_data([first, second], header)
+  assert_eq(payload, b"\x00\x7f\xff\x10\x20\x30")
+  assert_eq(@moon-nrrd.decode_block(payload, header), [first, second])
+  assert_true(reassemble_err([first], header).contains("expected 2 data files"))
+  assert_true(
+    reassemble_err([first, b"\x10\x20"], header).contains("expected 3 bytes"),
+  )
+  let oversized = { ..header, sizes: [2, 2], block_size: Some(1073741824) }
+  assert_true(
+    reassemble_err([first, second], oversized).contains("per-file byte size overflow"),
+  )
+}
+
+///|
+test "default LIST subdim splits a one-dimensional array into individual values" {
+  let prefix = "NRRD0005\ntype: uint8\ndimension: 1\nsizes: 2\nencoding: raw\n"
+  let header = @moon-nrrd.parse_header(prefix + "data file: LIST\na.raw\nb.raw\n")
+  assert_eq(@moon-nrrd.list_subdim(header), 0)
+  assert_eq(@moon-nrrd.list_values_per_file(header, 2), 1)
+  let payload = @moon-nrrd.reassemble_list_data([b"\x00", b"\xff"], header)
+  assert_eq(payload, b"\x00\xff")
+  let explicit = try Ok(@moon-nrrd.parse_header(prefix + "data file: LIST 0\na.raw\nb.raw\n")) catch {
+    error => Err(error)
+  }
+  assert_true(explicit is Err(_))
+  let explicit_header = { ..header, data_file_subdim: Some(0) }
+  assert_true(reassemble_err([b"\x00", b"\xff"], explicit_header).contains("subdim 0"))
+}
+
 ///| T1: default subdim (D-1). sizes [2,3,4], 4 files × 6 values.
 ///| File i holds the slice at slowest-axis index i (values 6i..6i+5).
 test "list default subdim reassembles in order" {
