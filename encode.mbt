@@ -382,6 +382,9 @@ fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
     )
   }
   check_supported_encoding(e)
+  if e == "hex" && t != "block" && nrrd_item_size(t) > 1 && h.endian is None {
+    raise NrrdError("hex multi-byte data missing endian field")
+  }
   match h.endian {
     Some(en) => {
       let low = en.to_lower()
@@ -893,7 +896,7 @@ fn ascii_encode_token(d : Double, t : String) -> String raise NrrdError {
 ///| Encode values to an NRRD payload (file order: sizes[0] fastest).
 ///| Validates the header independently of parse_header (callers may
 ///| construct headers directly). `values.length()` must equal the
-///| sizes product. Raw multi-byte data requires an explicit endian;
+///| sizes product. Raw and hex multi-byte data require an explicit endian;
 ///| ASCII ignores endian. Integers reject non-integral / NaN / inf /
 ///| out-of-range values (G2 v2 §7.1).
 pub fn encode_data(
@@ -907,7 +910,7 @@ pub fn encode_data(
   check_supported_type(t)
   check_supported_encoding(e)
   let count = product_count(header.sizes)
-  if e == "raw" {
+  if e != "ascii" {
     let item = item_size(t)
     // division-style pre-check: `count * item` must not wrap Int
     if count < 0 || count > 2147483647 / item {
@@ -925,7 +928,7 @@ pub fn encode_data(
     )
   }
   match e {
-    "raw" => {
+    "raw" | "hex" => {
       let item = item_size(t)
       let big = match header.endian {
         Some(en) => match en.to_lower() {
@@ -935,19 +938,22 @@ pub fn encode_data(
         }
         None => {
           if item > 1 {
-            raise NrrdError("raw multi-byte data missing endian field")
+            raise NrrdError("\{e} multi-byte data missing endian field")
           }
           false
         }
       }
       let need = count * item
+      if e == "hex" {
+        ignore(hex_output_size(need))
+      }
       let out : Array[Byte] = Array::make(need, b'\x00')
       let mut i = 0
       while i < count {
         write_bits(out, i * item, raw_value_bits(values[i], t), item, big)
         i = i + 1
       }
-      Bytes::from_array(out)
+      encode_byte_payload(Bytes::from_array(out), e)
     }
     "ascii" => {
       let out = StringBuilder()
@@ -979,14 +985,19 @@ fn concat_bytes(a : Bytes, b : Bytes) -> Bytes raise NrrdError {
 ///|
 fn single_file_output_payload(h : NrrdHeader, payload : Bytes) -> Bytes raise NrrdError {
   let values = product_count(h.sizes)
-  if normalize_encoding(h.encoding) == "raw" {
+  let e = normalize_encoding(h.encoding)
+  if e != "ascii" {
     let kind = normalize_type(h.type_name)
     if kind != "block" && nrrd_item_size(kind) > 1 && h.endian is None {
-      raise NrrdError("raw multi-byte data missing endian field")
+      raise NrrdError("\{e} multi-byte data missing endian field")
     }
     let expected = raw_file_size(h, values)
-    if payload.length() != expected {
-      raise NrrdError("expected \{expected} payload bytes, got \{payload.length()}")
+    if e == "hex" {
+      ignore(scan_hex(payload, 0, expected, exact=true))
+    } else if payload.length() != expected {
+      raise NrrdError(
+        "expected \{expected} payload bytes, got \{payload.length()}",
+      )
     }
   } else {
     let actual = count_ascii_tokens(payload, 0)

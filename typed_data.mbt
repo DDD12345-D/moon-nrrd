@@ -1,7 +1,7 @@
 ///|
 fn check_integer_carrier(h : NrrdHeader, kind : String) -> Unit raise NrrdError {
   ignore(check_i64_header(h, kind))
-  if normalize_encoding(h.encoding) == "raw" {
+  if normalize_encoding(h.encoding) != "ascii" {
     ignore(i64_endian(h))
   }
 }

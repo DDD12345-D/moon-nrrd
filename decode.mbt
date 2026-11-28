@@ -1,9 +1,9 @@
 ///| NRRD data payload decoding (G3 read-side).
 ///| Double-carrier types: int8/uint8/int16/uint16/int32/uint32/
-///| float/double over raw (little/big) and ascii, attached or
+///| float/double over raw and hex (little/big) or ascii, attached or
 ///| detached payloads. int64/uint64 go through decode_int64/
 ///| decode_uint64 (native carriers); block through decode_block
-///| (opaque byte elements). Hex/gzip/bzip2 encodings, LIST-style
+///| (opaque byte elements). Gzip/bzip2 encodings, LIST-style
 ///| data files and line/byte skip are handled elsewhere or
 ///| explicitly rejected.
 ///| Values of the Double-carrier types are carried as `Double`
@@ -77,15 +77,13 @@ fn check_supported_type(t : String) -> Unit raise NrrdError {
   }
 }
 
-///| Decode-side encoding policy: raw/ascii pass; everything else
+///| Decode-side encoding policy: raw/ascii/hex pass; everything else
 ///| is explicitly rejected with a clear message.
 fn check_supported_encoding(e : String) -> Unit raise NrrdError {
   match e {
-    "raw" | "ascii" => ()
-    "hex" => raise NrrdError("encoding 'hex' is not supported (explicitly rejected)")
-    "gzip" | "bzip2" => raise NrrdError(
-      "encoding '\{e}' is not supported (explicitly rejected)",
-    )
+    "raw" | "ascii" | "hex" => ()
+    "gzip" | "bzip2" =>
+      raise NrrdError("encoding '\{e}' is not supported (explicitly rejected)")
     _ => raise NrrdError("unsupported encoding '\{e}'")
   }
 }
@@ -307,7 +305,7 @@ pub fn decode_data(
 }
 
 ///| Read the declared number of values from a file body. Applies the
-///| header's skips and ignores ASCII tokens after the declared values.
+///| header's skips and ignores content after the declared values.
 pub fn read_data(
   data : Bytes,
   header : NrrdHeader,
@@ -334,9 +332,9 @@ fn decode_numeric_data(
       "refusing to decode \{count} elements; allocation budget is \{budget}",
     )
   }
-  let data = payload_for_decode(data, header, count)
+  let data = decode_file_payload(data, header, count, e, exact~)
   match e {
-    "raw" => {
+    "raw" | "hex" => {
       let item = item_size(t)
       let big = match header.endian {
         Some(en) => match en.to_lower() {
@@ -346,7 +344,7 @@ fn decode_numeric_data(
         }
         None => {
           if item > 1 {
-            raise NrrdError("raw multi-byte data missing endian field")
+            raise NrrdError("\{e} multi-byte data missing endian field")
           }
           false
         }

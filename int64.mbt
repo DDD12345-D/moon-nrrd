@@ -3,7 +3,7 @@
 ///| routed through Double — so the full range (including 2^53+1,
 ///| INT64_MIN/MAX, UINT64_MAX) round-trips bit-exactly.
 ///|
-///| Supported encodings: raw (little/big endian) and ascii.
+///| Supported encodings: raw/hex (little/big endian) and ascii.
 ///| File positioning follows the same rules as decode_data.
 ///| Budget: max 2^24 elements (same as decode_data).
 
@@ -21,7 +21,7 @@ fn check_i64_header(h : NrrdHeader, want : String) -> Int raise NrrdError {
 }
 
 ///| Byte-order flag from the header's endian field. 64-bit types are
-///| multi-byte so endian must be present for raw encoding.
+///| multi-byte so endian must be present for raw or hex encoding.
 fn i64_endian(h : NrrdHeader) -> Bool raise NrrdError {
   match h.endian {
     Some(en) => match en.to_lower() {
@@ -29,7 +29,7 @@ fn i64_endian(h : NrrdHeader) -> Bool raise NrrdError {
       "little" => false
       _ => raise NrrdError("endian must be little|big, got '\{en}'")
     }
-    None => raise NrrdError("raw 64-bit data missing endian field")
+    None => raise NrrdError("\{h.encoding} 64-bit data missing endian field")
   }
 }
 
@@ -165,7 +165,7 @@ fn decode_ascii_u64(
 }
 
 ///| Decode an NRRD payload of type `int64` into native Int64 values.
-///| Supports raw (little/big endian) and ascii encodings.
+///| Supports raw/hex (little/big endian) and ascii encodings.
 pub fn decode_int64(
   data : Bytes,
   header : NrrdHeader,
@@ -198,9 +198,9 @@ fn decode_int64_values(
     )
   }
   let e = normalize_encoding(header.encoding)
-  let data = payload_for_decode(data, header, count)
+  let data = decode_file_payload(data, header, count, e, exact~)
   match e {
-    "raw" => {
+    "raw" | "hex" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
@@ -229,7 +229,7 @@ fn decode_int64_values(
 }
 
 ///| Decode an NRRD payload of type `uint64` into native UInt64 values.
-///| Supports raw (little/big endian) and ascii encodings.
+///| Supports raw/hex (little/big endian) and ascii encodings.
 pub fn decode_uint64(
   data : Bytes,
   header : NrrdHeader,
@@ -262,9 +262,9 @@ fn decode_uint64_values(
     )
   }
   let e = normalize_encoding(header.encoding)
-  let data = payload_for_decode(data, header, count)
+  let data = decode_file_payload(data, header, count, e, exact~)
   match e {
-    "raw" => {
+    "raw" | "hex" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
@@ -291,7 +291,7 @@ fn decode_uint64_values(
 }
 
 ///| Encode Int64 values as an NRRD payload for type `int64`.
-///| Supports raw (little/big endian) and ascii.
+///| Supports raw/hex (little/big endian) and ascii.
 pub fn encode_int64(
   values : Array[Int64],
   header : NrrdHeader,
@@ -310,18 +310,22 @@ pub fn encode_int64(
   }
   let e = normalize_encoding(header.encoding)
   match e {
-    "raw" => {
+    "raw" | "hex" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
       }
-      let out = Array::make(count * 8, b'\x00')
+      let need = count * 8
+      if e == "hex" {
+        ignore(hex_output_size(need))
+      }
+      let out = Array::make(need, b'\x00')
       let mut at = 0
       for v in values {
         write_bits(out, at, v, 8, big)
         at = at + 8
       }
-      Bytes::from_array(out)
+      encode_byte_payload(Bytes::from_array(out), e)
     }
     "ascii" => {
       let mut s = ""
@@ -340,7 +344,7 @@ pub fn encode_int64(
 }
 
 ///| Encode UInt64 values as an NRRD payload for type `uint64`.
-///| Supports raw (little/big endian) and ascii.
+///| Supports raw/hex (little/big endian) and ascii.
 pub fn encode_uint64(
   values : Array[UInt64],
   header : NrrdHeader,
@@ -359,18 +363,22 @@ pub fn encode_uint64(
   }
   let e = normalize_encoding(header.encoding)
   match e {
-    "raw" => {
+    "raw" | "hex" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
       }
-      let out = Array::make(count * 8, b'\x00')
+      let need = count * 8
+      if e == "hex" {
+        ignore(hex_output_size(need))
+      }
+      let out = Array::make(need, b'\x00')
       let mut at = 0
       for v in values {
         write_bits(out, at, v.reinterpret_as_int64(), 8, big)
         at = at + 8
       }
-      Bytes::from_array(out)
+      encode_byte_payload(Bytes::from_array(out), e)
     }
     "ascii" => {
       let mut s = ""

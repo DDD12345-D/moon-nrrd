@@ -11,22 +11,21 @@ bytes and strings only.
 
 - **Types**: int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   via `Double` carrier; int64 / uint64 via native `decode_int64` /
-  `decode_uint64` / `encode_int64` / `encode_uint64` (raw LE/BE + ascii,
+  `decode_uint64` / `encode_int64` / `encode_uint64` (raw / hex LE/BE + ascii,
   lossless round-trip verified for 2^53+1, INT64_MIN/MAX, UINT64_MAX);
   **block (standard fixed-size opaque elements, spec §5)** via
   `decode_block` / `encode_block` / `assemble_attached_blocks` /
-  `assemble_detached_blocks` (`Array[Bytes]` carrier, raw verbatim bytes)
-- **Encodings**: raw (little/big endian) and ASCII. The B2 development
+  `assemble_detached_blocks` (`Array[Bytes]` carrier, verbatim bytes with raw or hex)
+- **Encodings**: raw and hex (little/big endian), and ASCII. The development
   branch reads and writes attached, single-file detached, LIST, and formatted
-  sequence layouts, with per-file line and byte skips. hex / gzip / bzip2
-  remain planned.
-  Block elements use raw.
+  sequence layouts, with per-file line and byte skips. Gzip and bzip2 remain
+  planned. Block elements use raw or hex.
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
   by alias/case and unique (duplicates rejected); `key:=value` custom keys
   follow the spec (last value wins, §1.2 unescaping on read); comments stored
   as raw lines (zero-length comment strings ignored per spec)
 - **Multi-file layouts**: `data file: LIST [subdim]` and
-  `data file: fmt min max step [subdim]`. Shard validation checks raw byte
+  `data file: fmt min max step [subdim]`. Shard validation checks raw or hex byte
   lengths and ASCII token counts. The implicit subdim for a 1-D array gives
   one value per file. Teem-style sequences support one `%d` conversion,
   optional decimal width (up to 1024), and `%%`. Expanded filenames are
@@ -122,9 +121,22 @@ reader takes the declared data from each file and ignores positive-offset
 trailers. `reassemble_multi_file_data` and `reassemble_list_data` require
 exact shard lengths or counts after skipping. All three return compact
 bytes for the decoder and retain the original header. For an attached
-body or one detached file, use `read_data`, `read_int64` or `read_uint64`.
+body or one detached file, use `read_data`, `read_int64`, `read_uint64`, or `read_block`.
 These read the declared number of values after skipping the prefix.
-The ASCII `decode_*` payload APIs still check the exact token count.
+The ASCII and hex `decode_*` payload APIs check the exact token or byte count.
+
+Hex accepts two case-insensitive digits per byte and ignores the six
+ASCII whitespace characters. Multi-byte numbers retain the header's byte
+order, and opaque blocks retain their original bytes. The encoders write
+at most 70 digits per line and end the last line with LF. LIST and sequence
+writers wrap each shard separately. Low-level single-file assembly validates
+and preserves an already encoded body.
+
+```sh
+mkdir -p hex-fixtures
+moon run --target js cmd/multi-file-probe -- hex-fixtures hex
+moon run --target js cmd/probe -- hex-fixtures/hex-u64-big.nrrd hex-fixtures/hex-mixed-list.nhdr
+```
 
 `encode_*` returns compact data. `assemble_attached_payload`,
 `assemble_detached_payload`, and `assemble_multi_file` write the
@@ -156,7 +168,7 @@ Headers returned by `parse_header` can be used directly or updated with a
 
 - world-coordinate API (`world = origin + Σ idx·dir`)
 - Unknown `field: desc` compatibility policy pending acceptance confirmation
-- hex / gzip / bzip2 optional encodings
+- gzip / bzip2 optional encodings
 
 ## Known limitations
 
@@ -174,7 +186,7 @@ Headers returned by `parse_header` can be used directly or updated with a
 
 ## Usage
 
-```moonbit
+```moonbit nocheck
 // Parse a header + data from bytes
 let hdr = @moon-nrrd.parse_header(buf)?
 let data = @moon-nrrd.decode_data(buf, hdr)?

@@ -214,7 +214,8 @@ pub fn reassemble_list_data(
 ///| Each raw shard must have its exact byte length. Each ASCII shard
 
 ///|
-/// must have its exact token count and is separated by one space.
+/// must have its exact token count. Each hex shard must contain its
+/// exact number of whole bytes. Text shards are joined with a space.
 pub fn reassemble_multi_file_data(
   chunks : Array[Bytes],
   h : NrrdHeader,
@@ -224,7 +225,7 @@ pub fn reassemble_multi_file_data(
 
 ///| Read one payload from each named data file in header order.
 ///| Apply skips per file, take the declared data, and ignore trailing
-///| bytes or tokens. For raw byte skip -1 the data ends at EOF.
+///| content within each file. For raw byte skip -1 the data ends at EOF.
 ///| Pass the compact result and the same header to the matching decoder.
 pub fn read_multi_file_data(
   chunks : Array[Bytes],
@@ -248,8 +249,13 @@ fn join_multi_file_data(
       "expected \{names.length()} data files, got \{chunks.length()}",
     )
   }
-  let raw = check_multi_file_encoding(h) == "raw"
-  let expected = if raw { raw_file_size(h, values) } else { values }
+  let encoding = check_multi_file_encoding(h)
+  let raw = encoding == "raw"
+  let expected = if encoding == "ascii" {
+    values
+  } else {
+    raw_file_size(h, values)
+  }
   let unit_name = if raw { "bytes" } else { "values" }
   let mut total = if raw { 0L } else { (chunks.length() - 1).to_int64() }
   let pieces : Array[BytesView] = []
@@ -259,7 +265,11 @@ fn join_multi_file_data(
     let start = file_payload_start(chunk, h, expected) catch {
       NrrdError(message) => raise NrrdError("data file '\{name}': \{message}")
     }
-    let end = if raw || exact {
+    let end = if encoding == "hex" {
+      scan_hex(chunk, start, expected, exact~) catch {
+        NrrdError(message) => raise NrrdError("data file '\{name}': \{message}")
+      }
+    } else if raw || exact {
       let actual = if raw {
         chunk.length() - start
       } else {
@@ -319,10 +329,10 @@ pub fn assemble_multi_file(
     }
   }
   let head = ascii_to_bytes(format_header(h))
-  let raw = check_multi_file_encoding(h) == "raw"
+  let encoding = check_multi_file_encoding(h)
   let padding = file_padding_size(h, names.length())
   let files : Array[(String, Bytes)] = []
-  if raw {
+  if encoding == "raw" {
     let count = raw_file_size(h, values)
     let expected = count.to_int64() * names.length().to_int64()
     if payload.length().to_int64() != expected {
@@ -334,6 +344,24 @@ pub fn assemble_multi_file(
       let start = i * count
       let piece = payload[start:start + count].to_owned()
       files.push((names[i], add_file_padding(piece, h.line_skip, padding)))
+    }
+  } else if encoding == "hex" {
+    let count = raw_file_size(h, values)
+    let per_file = hex_output_size(count).to_int64() + padding.to_int64()
+    if per_file * names.length().to_int64() > 2147483647L {
+      raise NrrdError("total hex output byte length overflow")
+    }
+    let mut cursor = 0
+    for i in 0..<names.length() {
+      let (bytes, end) = decode_hex(
+        payload,
+        cursor,
+        count,
+        exact=i == names.length() - 1,
+      )
+      let piece = encode_byte_payload(bytes, encoding)
+      files.push((names[i], add_file_padding(piece, h.line_skip, padding)))
+      cursor = end
     }
   } else {
     let mut cursor = skip_ascii_space(payload, 0)

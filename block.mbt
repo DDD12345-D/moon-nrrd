@@ -5,8 +5,7 @@
 ///| endianness of the block type", so no endian is required or
 ///| applied). `block size` is necessary for type block, invalid for
 ///| all other types, and must be positive. ASCII encoding is
-///| impossible with block type (spec §5); raw is supported here —
-///| hex/gzip/bzip2 are valid-but-out-of-scope optional encodings.
+///| impossible with block type (spec §5). Supports raw and hex.
 ///|
 ///| Values are carried as `Array[Bytes]`, one Bytes per element,
 ///| each exactly `block size` bytes long. Linear order follows the
@@ -14,8 +13,8 @@
 ///| (same as decode_data).
 
 ///| Verify the header declares type block with a legal block size
-///| and a raw encoding. Returns (element count, block size).
-fn check_block_header(h : NrrdHeader) -> (Int, Int) raise NrrdError {
+///| and a byte-oriented encoding. Returns (element count, block size).
+fn check_block_header(h : NrrdHeader) -> (Int32, Int32) raise NrrdError {
   validate_header(h) // includes validate_block_fields (block size rules)
   let t = normalize_type(h.type_name)
   if t != "block" {
@@ -23,11 +22,12 @@ fn check_block_header(h : NrrdHeader) -> (Int, Int) raise NrrdError {
   }
   let e = normalize_encoding(h.encoding)
   match e {
-    "raw" => ()
-    "ascii" => raise NrrdError(
-      "ascii encoding is not possible with block type (spec §5)",
-    )
-    _ => check_supported_encoding(e) // hex/gzip/bzip2: explicit rejection
+    "raw" | "hex" => ()
+    "ascii" =>
+      raise NrrdError(
+        "ascii encoding is not possible with block type (spec §5)",
+      )
+    _ => check_supported_encoding(e) // gzip/bzip2: explicit rejection
   }
   let bs = match h.block_size {
     Some(v) => v
@@ -40,7 +40,7 @@ fn check_block_header(h : NrrdHeader) -> (Int, Int) raise NrrdError {
 }
 
 ///| Decode an NRRD payload of type `block` into opaque byte chunks.
-///| Supports raw encoding only; every element is exactly the
+///| Supports raw and hex; every element is exactly the
 ///| header's block size bytes, copied verbatim. The payload must
 ///| hold at least sizes-product x block-size bytes (spec §5:
 ///| "Knowing the block size allows the NRRD reader to know how many
@@ -49,6 +49,26 @@ pub fn decode_block(
   data : Bytes,
   header : NrrdHeader,
   budget~ : Int = max_decode_elements(),
+) -> Array[Bytes] raise NrrdError {
+  decode_block_values(data, header, budget, exact=true)
+}
+
+///|
+/// Read declared opaque blocks from a file body, ignoring trailing content.
+pub fn read_block(
+  data : Bytes,
+  header : NrrdHeader,
+  budget~ : Int32 = max_decode_elements(),
+) -> Array[Bytes] raise NrrdError {
+  decode_block_values(data, header, budget, exact=false)
+}
+
+///|
+fn decode_block_values(
+  data : Bytes,
+  header : NrrdHeader,
+  budget : Int32,
+  exact~ : Bool,
 ) -> Array[Bytes] raise NrrdError {
   let (count, bs) = check_block_header(header)
   if count > budget {
@@ -60,7 +80,13 @@ pub fn decode_block(
     raise NrrdError("byte length overflow: \{count} x \{bs} bytes")
   }
   let need = count * bs
-  let data = payload_for_decode(data, header, count)
+  let data = decode_file_payload(
+    data,
+    header,
+    count,
+    normalize_encoding(header.encoding),
+    exact~,
+  )
   if data.length() < need {
     raise NrrdError(
       "truncated data: need \{need} bytes, have \{data.length()}",
@@ -89,7 +115,7 @@ fn check_block_element_width(v : Bytes, index : Int, width : Int) -> Unit raise 
 }
 
 ///| Encode opaque byte chunks as an NRRD payload of type `block`
-///| (raw encoding only). Every element must be exactly the header's
+///| (raw or hex encoding). Every element must be exactly the header's
 ///| block size bytes; elements are concatenated verbatim in file
 ///| order (sizes[0] fastest).
 pub fn encode_block(
@@ -111,7 +137,12 @@ pub fn encode_block(
   if count < 0 || count > 2147483647 / bs {
     raise NrrdError("byte length overflow: \{count} x \{bs} bytes")
   }
-  let out = Array::make(count * bs, b'\x00')
+  let encoding = normalize_encoding(header.encoding)
+  let need = count * bs
+  if encoding == "hex" {
+    ignore(hex_output_size(need))
+  }
+  let out = Array::make(need, b'\x00')
   let mut at = 0
   let mut i = 0
   while i < count {
@@ -125,11 +156,11 @@ pub fn encode_block(
     at = at + bs
     i = i + 1
   }
-  Bytes::from_array(out)
+  encode_byte_payload(Bytes::from_array(out), encoding)
 }
 
 ///| Attached NRRD file bytes for a block-type dataset: header text,
-///| the terminating blank line, then the raw payload. The header
+///| the terminating blank line, then the encoded payload. The header
 ///| must NOT declare a data file. No file IO.
 pub fn assemble_attached_blocks(
   h : NrrdHeader,

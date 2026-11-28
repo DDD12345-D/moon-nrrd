@@ -481,13 +481,8 @@ test "int64/uint64/block types are explicitly rejected" {
   )
 }
 
-test "hex/gzip/bzip2 encodings are explicitly rejected" {
-  edge_expect_fail(
-    edge_hdr("int16", "hex", 1),
-    @moon-nrrd.ascii_to_bytes("0000"),
-    "explicitly rejected",
-    "hex",
-  )
+///|
+test "gzip/bzip2 encodings are explicitly rejected" {
   edge_expect_fail(
     edge_hdr("int16", "gzip", 1),
     edge_bytes([0x1f, 0x8b]),

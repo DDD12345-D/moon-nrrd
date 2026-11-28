@@ -141,7 +141,7 @@ fn process_fixture(path : String) -> Unit raise @nrrd.NrrdError {
   }
   let format_value : (Int32) -> String = match h.type_name {
     "block" => {
-      let blocks = @nrrd.decode_block(data_bytes, h)
+      let blocks = @nrrd.read_block(data_bytes, h)
       index => block_hex(blocks[index])
     }
     "int64" => {

@@ -10,16 +10,16 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 
 - **类型**：int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   经 `Double` 载体；int64 / uint64 经 `decode_int64` / `decode_uint64` /
-  `encode_int64` / `encode_uint64`（raw LE/BE + ascii，2^53+1、INT64_MIN/
+  `encode_int64` / `encode_uint64`（raw / hex LE/BE + ascii，2^53+1、INT64_MIN/
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
-  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw 逐字节往返）**。
-- **编码与布局**：raw（little/big endian）、ASCII。开发分支支持内嵌、
+  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw / hex 逐字节往返）**。
+- **编码与布局**：raw、hex（均支持 little/big endian）和 ASCII。开发分支支持内嵌、
   单文件分离、LIST 与格式化文件名序列读写，以及逐文件 line/byte skip。
-  hex / gzip / bzip2 仍在计划中。
+  gzip / bzip2 仍在计划中。
   block + ascii 不兼容（规范 §5），拒绝。
 - **多文件**：`data file: LIST [subdim]` 或 `data file: fmt min max step [subdim]`。
-  逐片核对 raw 字节数或 ASCII token 数，分片顺序沿用最快轴约定。
+  逐片核对 raw 或 hex 的字节数或 ASCII token 数，分片顺序沿用最快轴约定。
   一维数组省略 subdim 时每片一个元素。序列兼容 Teem 的单个 `%d`、
   数字宽度（如 `%03d`）和 `%%`，宽度上限 1024，展开文件名预算 1 MiB。
   LIST 文件名保留首尾空格和行首井号。
@@ -137,6 +137,24 @@ moon run --target js cmd/case-probe
 `assemble_multi_file(header, payload)`，把返回的头部及有序文件名和字节对
 交给宿主写出。宿主负责解析路径和文件访问边界。LIST 写出时，标准字段、键值
 和注释全部在 `data file: LIST` 之前。
+
+## Hex 编码
+
+hex 用两个大小写均可的十六进制字符表示一个原始字节。读端忽略空格、
+制表符、换行、回车、垂直制表符和换页符。多字节数值沿用头部端序，
+block 字节原序保留。编码器每行写入至多 70 个十六进制字符，最后一行
+也以 LF 结束。LIST 和序列写出时，每片按自己的数据长度单独换行。
+
+`read_data`、`read_int64`、`read_uint64`、`read_block` 和
+`read_multi_file_data` 读满每个文件声明的字节后忽略尾部。hex 的
+`decode_*`、严格分片重组及写入入口要求声明的数据后只有空白。
+单文件低层组装接口接收预编码载荷，校验后保留原载荷文本。
+
+```sh
+mkdir -p hex-fixtures
+moon run --target js cmd/multi-file-probe -- hex-fixtures hex
+moon run --target js cmd/probe -- hex-fixtures/hex-u64-big.nrrd hex-fixtures/hex-mixed-list.nhdr
+```
 
 ## 跳过规则
 
