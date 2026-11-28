@@ -201,6 +201,28 @@ fn axis_intervals(h : NrrdHeader, axis : Int32) -> Int32? {
   }
 }
 
+///|
+/// Evaluate a position measured from the first endpoint in both calls.
+fn axis_position(first : Double, last : Double, index : Int, count : Int) -> Double {
+  let right = index.to_double()
+  let span = count.to_double()
+  if (first < 0.0 && last > 0.0) || (first > 0.0 && last < 0.0) {
+    // Integer weights preserve exact cancellations that rounded ratios can lose.
+    let left = (count - index).to_double()
+    let first_term = first * left
+    let last_term = last * right
+    if first_term.is_inf() || last_term.is_inf() {
+      // Power-of-two scaling keeps either weighted term finite.
+      let scale = 2147483648.0
+      ((first / scale * left + last / scale * right) / span) * scale
+    } else {
+      (first_term + last_term) / span
+    }
+  } else {
+    first + (right / span) * (last - first)
+  }
+}
+
 ///| Adjust one declared endpoint. Use the endpoint pair with known
 
 ///|
@@ -226,13 +248,10 @@ fn crop_axis_endpoint(
       if moved == count {
         opposite
       } else {
-        let ratio = distance / count.to_double()
-        // A difference of two finite values with opposite signs may overflow.
-        if (current < 0.0 && opposite > 0.0) ||
-          (current > 0.0 && opposite < 0.0) {
-          (1.0 - ratio) * current + ratio * opposite
+        if from_start {
+          axis_position(current, opposite, moved, count)
         } else {
-          current + ratio * (opposite - current)
+          axis_position(opposite, current, count - moved, count)
         }
       }
     _ =>

@@ -252,3 +252,43 @@ test "all typed crop and slice entry points apply the same standard metadata pol
     assert_eq(m.axis_maxs, Some([Some(120.0)]))
   }
 }
+
+///|
+test "node crop formats the same coordinate for both ends of a single point" {
+  let node = standard_head("4", "centers: node\naxis mins: 0\naxis maxs: 1\n")
+  let output = @moon-nrrd.format_header(@moon-nrrd.crop_meta(node, [1], [1]))
+  inspect(
+    output
+    .split("\n")
+    .filter(line => line.has_prefix("axis m"))
+    .collect()
+    .map(line => line.to_owned())
+    .join(", "),
+    content="axis mins: 0.3333333333333333, axis maxs: 0.3333333333333333",
+  )
+}
+
+///|
+test "node crop retains the zero crossing on ascending and descending axes" {
+  let ascending = standard_head(
+    "4", "centers: node\naxis mins: -1e20\naxis maxs: 2e20\n",
+  )
+  let descending = standard_head(
+    "4", "centers: node\naxis mins: 2e20\naxis maxs: -1e20\n",
+  )
+  for item in [(ascending, 1), (descending, 2)] {
+    let (header, index) = item
+    let output = @moon-nrrd.format_header(
+      @moon-nrrd.crop_meta(header, [index], [1]),
+    )
+    inspect(
+      output
+      .split("\n")
+      .filter(line => line.has_prefix("axis m"))
+      .collect()
+      .map(line => line.to_owned())
+      .join(", "),
+      content="axis mins: 0.0, axis maxs: 0.0",
+    )
+  }
+}
