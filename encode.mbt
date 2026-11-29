@@ -37,7 +37,8 @@
 ///|   rejected (both readers trim, so it could not round-trip).
 ///| - `labels` / `space units` are quote-delimited: `"` is escaped as
 ///|   `\"` (the only escape the spec defines). Non-final backslashes
-///|   are literal. A final backslash, newline, CR or control is rejected.
+///|   and horizontal tabs are literal. Other controls and final
+///|   backslashes are rejected.
 ///| - `kinds` are bare whitespace-separated tokens: whitespace,
 ///|   quotes and controls inside a token are rejected.
 ///| - key:=value pairs: see `format_keyval_line` (spec §1.2 escapes
@@ -120,12 +121,17 @@ fn write_bits(out : Array[Byte], at : Int, bits : Int64, item : Int, big : Bool)
 }
 
 ///| Reject non-ASCII code points, invalid UTF-16 code units and
-///| C0 controls in a bare line string. v1 write contract: writable
+///| C0 controls in a line string. Quoted fields may allow horizontal
+///| tabs. v1 write contract: writable
 ///| strings are ASCII only; a non-ASCII code point is NEVER silently
 ///| truncated to its low byte (U+010A would become 0x0A and inject
 ///| a newline) and supplementary-plane UTF-16 traversal raises
 ///| instead of panicking.
-fn check_line_value(s : String, field : String) -> Unit raise NrrdError {
+fn check_line_value(
+  s : String,
+  field : String,
+  allow_tab~ : Bool = false,
+) -> Unit raise NrrdError {
   let mut i = 0
   while i < s.length() {
     match s.get_char(i) {
@@ -136,7 +142,7 @@ fn check_line_value(s : String, field : String) -> Unit raise NrrdError {
             "\{field}: non-ASCII code point \{v.to_string()} is not representable (write strings are ASCII only)",
           )
         }
-        if v < 32 {
+        if v < 32 && !(allow_tab && c == '\t') {
           raise NrrdError(
             "\{field}: control character \{v.to_string()} in string is not representable",
           )
@@ -180,7 +186,7 @@ fn format_quoted_token(s : String, field : String) -> String raise NrrdError {
           out.write_string("\\\"")
         } else if c == '\\' && i + 1 == s.length() {
           raise NrrdError("\{field}: a final backslash would escape the closing quote")
-        } else if v < 32 {
+        } else if v < 32 && c != '\t' {
           raise NrrdError(
             "\{field}: control character \{v.to_string()} in string is not representable",
           )
@@ -430,14 +436,14 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
   match h.labels {
     Some(ls) =>
       for s in ls {
-        check_line_value(s, "labels")
+        check_line_value(s, "labels", allow_tab=true)
       }
     None => ()
   }
   match h.space_units {
     Some(us) =>
       for s in us {
-        check_line_value(s, "space units")
+        check_line_value(s, "space units", allow_tab=true)
       }
     None => ()
   }

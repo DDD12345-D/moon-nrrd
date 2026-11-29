@@ -56,7 +56,8 @@ crop and slice operations. Run the commands below from the repository root.
   / measurement frame / key:=value / comments round-trip by field meaning
   (comments by raw line content). `NrrdHeader.metadata` also carries
   min/max, old min/old max, spacings, thicknesses, axis mins/axis maxs,
-  and axis units. Quoted labels and units preserve literal non-final backslashes.
+  and axis units. Quoted labels and units preserve literal horizontal tabs
+  and non-final backslashes.
   A final backslash would escape the closing quote and is rejected on write.
   Readers that collapse consecutive backslashes may interpret those strings differently.
 - **Data ops**: Dimension-preserving crops and dimension-reducing slices

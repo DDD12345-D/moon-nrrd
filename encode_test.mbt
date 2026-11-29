@@ -222,6 +222,25 @@ test "labels quote is escaped and round-trips" {
 }
 
 ///|
+test "horizontal tabs in quoted labels and units survive full-file round-trip" {
+  let input = b"NRRD0005\ntype: uint8\ndimension: 2\nsizes: 1 1\nencoding: ascii\nlabels: \"left\x09right\" \"axis\"\nunits: \"m\x09s\" \"s\"\n\n42\n"
+  let (head, body) = @moon-nrrd.split_header_body(input)
+  let h = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(head))
+  let values = @moon-nrrd.read_data(body, h)
+  let written = @moon-nrrd.assemble_attached(h, values)
+  let (head, body) = @moon-nrrd.split_header_body(written)
+  let text = @moon-nrrd.bytes_to_ascii(head)
+  assert_true(text.contains("labels: \"left\tright\" \"axis\"\n"))
+  assert_true(text.contains("units: \"m\ts\" \"s\"\n"))
+  let reread = @moon-nrrd.parse_header(text)
+  assert_eq(reread.labels, Some(["left\tright", "axis"]))
+  assert_eq(reread.metadata.unwrap().units, Some(["m\ts", "s"]))
+  assert_eq(@moon-nrrd.read_data(body, reread), [42.0])
+  let cr = { ..h, labels: Some(["left\rright", "axis"]) }
+  assert_true(enc_hdr_err(cr).contains("control character 13"))
+}
+
+///|
 test "literal backslashes in labels and space units round-trip" {
   let input = "NRRD0005\ntype: uint8\ndimension: 1\nsizes: 1\nencoding: raw\nspace dimension: 1\nspace origin: (0)\nspace units: \"m\\s\"\nlabels: \"a\\b\"\n"
   let h = @moon-nrrd.parse_header(input)

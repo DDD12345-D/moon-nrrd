@@ -46,6 +46,29 @@ test "parse header with key-value pairs and comments" {
 }
 
 ///|
+test "space directions require the complete lowercase none token" {
+  let prefix = "NRRD0005\ntype: uint8\ndimension: 2\nsizes: 1 1\nencoding: ascii\nspace dimension: 1\n"
+  for desc in ["nope (1)", "None (1)", "NONE (1)", "noneextra (1)", "n o n e (1)", "none(1)"] {
+    let result = Ok(@moon-nrrd.parse_header(prefix + "space directions: " + desc)) catch {
+      error => Err(error)
+    }
+    assert_true(
+      result is Err(@moon-nrrd.NrrdError(message)) && message.contains("space directions"),
+      msg=desc,
+    )
+  }
+  for (desc, directions) in [
+    ("none\t(1)", [None, Some([1.0])]),
+    ("(1) none", [Some([1.0]), None]),
+  ] {
+    let h = @moon-nrrd.parse_header(prefix + "space directions: " + desc)
+    assert_eq(h.space_directions, directions)
+    let reread = @moon-nrrd.parse_header(@moon-nrrd.format_header(h))
+    assert_eq(reread.space_directions, directions)
+  }
+}
+
+///|
 test "NRRD type aliases decode the same values as their canonical types" {
   for (canonical, aliases) in [
     ("int8", ["signed char", "int8", "int8_t"]),

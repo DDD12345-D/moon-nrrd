@@ -317,27 +317,33 @@ fn parse_paren_vec(s : String, field : String) -> Array[Double] raise NrrdError 
 
 ///| Parse `space directions` value: `none (1,0,0) (0,2,0)` etc.
 fn parse_directions(s : String) -> Array[Array[Double]?] raise NrrdError {
-  let compact = s.replace_all(old=" ", new="").replace_all(old="\t", new="")
   let out : Array[Array[Double]?] = []
-  let n = compact.length()
+  let n = s.length()
   let mut i = 0
   while i < n {
-    let c = char_at(compact, i)
-    if c == 'n' {
-      out.push(None) // "none"
-      i = i + 4
+    let c = char_at(s, i)
+    if is_ws(c) {
+      i += 1
     } else if c == '(' {
       let mut r = i
-      while r < n && char_at(compact, r) != ')' {
+      while r < n && char_at(s, r) != ')' {
         r = r + 1
       }
       if r >= n {
         raise NrrdError("space directions: unbalanced paren")
       }
-      out.push(Some(parse_paren_vec(slice_str(compact, i, r + 1), "space directions")))
+      out.push(Some(parse_paren_vec(slice_str(s, i, r + 1), "space directions")))
       i = r + 1
     } else {
-      raise NrrdError("space directions: unexpected char '\{c}'")
+      let start = i
+      while i < n && !is_ws(char_at(s, i)) {
+        i += 1
+      }
+      let token = slice_str(s, start, i)
+      if token != "none" {
+        raise NrrdError("space directions: expected 'none' or a vector, got '\{token}'")
+      }
+      out.push(None)
     }
   }
   out
