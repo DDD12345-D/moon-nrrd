@@ -6,6 +6,56 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 路径（不经 Double）。核心层不做任何文件 IO——组装接口只返回字节/
 字符串，文件名由宿主决定并与头声明保持一致。
 
+## 安装与最小示例
+
+按 [MoonBit 官方安装说明](https://www.moonbitlang.com/download) 安装工具链。
+本仓库 CI 固定使用 `moonc v1.0.0-rc1+3c0520448`，可用 `moonc -v` 核对。
+Linux 可用官方脚本安装该精确版本。
+
+```sh
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- '1.0.0-rc1+3c0520448'
+moonc -v
+```
+
+在源码仓库和其他 Moon 工作区之外新建目录，准备以下三个文件。
+
+`moon.mod`
+
+```moonbit
+name = "example/nrrd-reader"
+```
+
+`moon.pkg`
+
+```moonbit
+import { "DDD12345-D/moon-nrrd" @nrrd }
+pkgtype(kind: "executable")
+```
+
+`main.mbt`
+
+```moonbit
+fn main raise {
+  let file = b"NRRD0005\ntype: uint8\ndimension: 1\nsizes: 1\nencoding: raw\n\n\x2a"
+  let (head, body) = @nrrd.split_header_body(file)
+  let header = @nrrd.parse_header(@nrrd.bytes_to_ascii(head))
+  let values = @nrrd.read_data(body, header)
+  assert_eq(values, [42.0])
+  println("PASS value=42")
+}
+```
+
+在该目录安装已发布的固定版本并运行。JS 后端使用 Node.js，CI 固定为 24.21.0。
+
+```sh
+moon add DDD12345-D/moon-nrrd@0.6.1
+moon run --target js .
+moon run --target wasm .
+```
+
+两端均输出 `PASS value=42`。如需复现两个申报案例，请回到源码仓库根目录
+运行 `moon run --target js cmd/case-probe`。
+
 ## 版本与支持范围
 
 **0.6.1** 修复固定长度轴裁剪后的 `kinds`。完整保留的轴沿用原类别。
@@ -50,7 +100,7 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   随头回放（普通头部注释置尾，LIST 头部注释放在清单前。字段含义语义往返）。
 - **元数据保真**：labels / kinds / centers / space units / sample units /
   measurement frame / key:=value / 注释 读入→写回逐项保真（按字段含义；
-  注释按原文行内容）。开发版的 `NrrdHeader.metadata` 还保留 min/max、
+  注释按原文行内容）。已发布的 `NrrdHeader.metadata` 还保留 min/max、
   old min/old max、spacings、thicknesses、axis mins/axis maxs 与 units。
 - **数据操作**：保维裁剪与降维切片支持 Double、Int64、UInt64 和定长
   block。同步更新尺寸和空间原点。切片移除 labels、kinds、centers 和
@@ -341,7 +391,8 @@ let file = assemble_attached_payload(cropped, encode_int64(cropped_values, cropp
 对照、写端 48 格取证流水线）与嵌入式测试（js/wasm 双后端）。用法见
 `tests/README.md`。
 
-## 许可
+## 来源与许可
 
-Apache-2.0（见 `LICENSE`）。外部对照依赖 pynrrd（MIT）/ numpy（BSD-3-Clause）
+本项目开发使用了 AI 辅助。项目采用 Apache-2.0 许可（见 `LICENSE`）。
+外部对照依赖 pynrrd（MIT）/ numpy（BSD-3-Clause）
 仅用于开发期校验，不参与运行时。

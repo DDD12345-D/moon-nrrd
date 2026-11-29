@@ -193,7 +193,7 @@ test "case1 error: ascii incompatible with block at parse_header and decode_bloc
   // constructed-header path (parse already normalized) also rejects
   let m2 = decode_block_err(
     "NRRD0005\ntype: block\nblock size: 3\ndimension: 1\nsizes: 2\nencoding: ascii",
-    Bytes::new(0),
+    b"",
   )
   assert_true(
     m2.contains("ascii encoding is not possible with block type"),

@@ -7,6 +7,58 @@ fastest axis); 64-bit integers use native `Int64` / `UInt64` (no Double
 intermediary). The core layer performs no file IO — assembly APIs return
 bytes and strings only.
 
+## Installation and quick start
+
+Follow the [official MoonBit installation guide](https://www.moonbitlang.com/download).
+Repository CI pins `moonc v1.0.0-rc1+3c0520448`. Check it with `moonc -v`.
+On Linux, install the exact version with the official installer.
+
+```sh
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- '1.0.0-rc1+3c0520448'
+moonc -v
+```
+
+Create a directory outside the source checkout and any Moon workspace.
+Save these three files in the new directory.
+
+`moon.mod`
+
+```moonbit
+name = "example/nrrd-reader"
+```
+
+`moon.pkg`
+
+```moonbit
+import { "DDD12345-D/moon-nrrd" @nrrd }
+pkgtype(kind: "executable")
+```
+
+`main.mbt`
+
+```moonbit
+fn main raise {
+  let file = b"NRRD0005\ntype: uint8\ndimension: 1\nsizes: 1\nencoding: raw\n\n\x2a"
+  let (head, body) = @nrrd.split_header_body(file)
+  let header = @nrrd.parse_header(@nrrd.bytes_to_ascii(head))
+  let values = @nrrd.read_data(body, header)
+  assert_eq(values, [42.0])
+  println("PASS value=42")
+}
+```
+
+Install the exact published version and run the example from that directory.
+The JS target uses Node.js. CI pins Node.js 24.21.0.
+
+```sh
+moon add DDD12345-D/moon-nrrd@0.6.1
+moon run --target js .
+moon run --target wasm .
+```
+
+Both targets print `PASS value=42`. To reproduce the two acceptance cases,
+run `moon run --target js cmd/case-probe` from the source repository root.
+
 ## Versions and supported formats
 
 **Version 0.6.1** fixes `kinds` after cropping fixed-length axes. A fully
@@ -272,7 +324,8 @@ The project implements NRRD reads, writes, layouts, crop/slice, and spatial
 metadata. Gzip uses `moonbitlang/core/compress/gzip`. The synchronous bzip2
 codec is adapted from `bikallem/compress v0.3.4` under Apache-2.0. The pinned
 revision and local changes are recorded in the [bzip2 notice](internal/bzip2/NOTICE.md).
-The project is licensed under [Apache-2.0](LICENSE).
+AI tools assisted project development. The project is licensed under
+[Apache-2.0](LICENSE).
 
 ## Reference
 

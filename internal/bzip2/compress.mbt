@@ -443,7 +443,7 @@ priv struct Bzip2BitWriter {
 ///|
 fn Bzip2BitWriter::new(size_hint~ : Int32 = 256) -> Bzip2BitWriter {
   let cap = if size_hint > 256 { size_hint } else { 256 }
-  { buf: @buffer.Buffer(size_hint=cap), bits: 0U, n_bits: 0, }
+  { buf: @buffer.Buffer(capacity=cap), bits: 0U, n_bits: 0, }
 }
 
 ///|

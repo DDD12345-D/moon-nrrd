@@ -12,6 +12,8 @@ jobs:
   check-build-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      MOONBIT_VERSION: '1.0.0-rc1+3c0520448'
     defaults:
       run:
         shell: bash
@@ -31,12 +33,18 @@ jobs:
         run: |
           export MOON_HOME="$RUNNER_TEMP/moonbit"
           curl --fail --silent --show-error --location https://cli.moonbitlang.com/install/unix.sh \
-            | bash -s -- '0.10.18+6c83a7f62'
+            | bash -s -- "$MOONBIT_VERSION"
           echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
           echo "$MOON_HOME/bin" >> "$GITHUB_PATH"
 
       - name: Show versions and update the registry index
         run: |
+          compiler_version="$(moonc -v)"
+          printf '%s\n' "$compiler_version"
+          if [[ "${compiler_version%% *}" != "v$MOONBIT_VERSION" ]]; then
+            echo "::error::Expected moonc v$MOONBIT_VERSION, got $compiler_version"
+            exit 1
+          fi
           moon version --all
           node --version
           moon update

@@ -341,7 +341,7 @@ pub fn assemble_multi_file(
       if seen.contains(name) {
         raise NrrdError("duplicate LIST output filename '\{name}'")
       }
-      seen.add(name)
+      seen.insert(name)
     }
   }
   let head = ascii_to_bytes(format_header(h))

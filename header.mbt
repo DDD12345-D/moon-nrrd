@@ -546,7 +546,7 @@ pub fn split_header_body(data : Bytes) -> (Bytes, Bytes) raise NrrdError {
   if n > max_header_bytes() {
     raise NrrdError("header too large: \{n} bytes")
   }
-  (data, Bytes::new(0))
+  (data, b"")
 }
 
 ///| Implied dimension of a named space (spec §4 table).
