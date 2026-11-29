@@ -1,7 +1,10 @@
 import {
   "DDD12345-D/moon-nrrd/internal/bzip2",
   "moonbitlang/core/buffer",
+  "moonbitlang/core/compress/flate",
   "moonbitlang/core/compress/gzip",
   "moonbitlang/core/double",
   "moonbitlang/core/string",
 }
+
+options("allow-experimental-packages": ["moonbitlang/core/compress/flate", "moonbitlang/core/compress/gzip"])

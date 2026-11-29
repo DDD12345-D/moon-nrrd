@@ -33,7 +33,7 @@ fn CompressedOutput::consume(self : CompressedOutput, bytes : BytesView) -> Unit
     raise NrrdError("extra data after the declared \{self.encoding} payload")
   }
   if self.target is Some(target) {
-    target.write_bytes(bytes[discard:discard + keep])
+    target.write_bytesview(bytes[discard:discard + keep])
   }
   self.remaining -= keep
 }

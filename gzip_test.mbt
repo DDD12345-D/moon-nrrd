@@ -157,3 +157,46 @@ test "gzip bounded output handles multiple chunks, skips and discarded tails" {
   assert_true(packed.length() > 65536)
   assert_eq(@moon-nrrd.decode_data(packed, whole), noisy)
 }
+
+///|
+test "gzip validates optional headers and their CRC at member boundaries" {
+  // Built independently using Python gzip and a zlib-verified RFC 1952 header.
+  let optional = b"\x1f\x8b\x08\x1e\x00\x00\x00\x00\x02\xff\x03\x00\x61\x62\x63\x66\x69\x6c\x65\x00\x63\x6f\x6d\x6d\x65\x6e\x74\x00\xa7\x14\x4b\x04\x00\x43\xbe\xb7\xe8\x01\x00\x00\x00"
+  let h = gzip_header("uint8", "1")
+  let plain = @moon-nrrd.encode_data([2.0], h)
+  let pair = gzip_header("uint8", "2")
+  assert_eq(@moon-nrrd.decode_data(plain + optional, pair), [2.0, 97.0])
+  let corrupt_header = flip_gzip_byte(optional, 28)
+  assert_true(
+    gzip_error(() => ignore(@moon-nrrd.read_data(plain + corrupt_header, h))).contains(
+      "header CRC-16",
+    ),
+  )
+  assert_true(
+    gzip_error(() => ignore(@moon-nrrd.read_data(optional[:14].to_owned(), h))).contains(
+      "truncated extra field",
+    ),
+  )
+}
+
+///|
+test "gzip exact output-buffer boundary still verifies the next member trailer" {
+  let h = gzip_header("uint8", "16384")
+  let first = @moon-nrrd.encode_data(Array::make(16384, 42.0), h)
+  let empty = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+  let single = gzip_header("uint8", "1")
+  let next = @moon-nrrd.encode_data([99.0], single)
+  assert_eq(@moon-nrrd.decode_data(empty + first + empty, h).length(), 16384)
+  assert_eq(@moon-nrrd.read_data(first + next, single), [42.0])
+  let damaged = flip_gzip_byte(next, next.length() - 4)
+  assert_true(
+    gzip_error(() => ignore(@moon-nrrd.read_data(first + damaged, single))).contains(
+      "length mismatch",
+    ),
+  )
+  assert_true(
+    gzip_error(() => ignore(@moon-nrrd.read_data(first + b"\x1f", single))).contains(
+      "truncated",
+    ),
+  )
+}
