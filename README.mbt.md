@@ -7,7 +7,13 @@ fastest axis); 64-bit integers use native `Int64` / `UInt64` (no Double
 intermediary). The core layer performs no file IO — assembly APIs return
 bytes and strings only.
 
-## Current development scope
+## Versions and supported formats
+
+**Version 0.6.0** preserves explicit zero skips and omitted skip fields.
+It also fixes quoted tabs and literal backslashes on write, floating-point
+specials in header fields, 16-bit integer aliases, literal `:=` in field
+values, and space-direction token validation. See the migration notes below
+for the two fields required in complete `NrrdHeader` literals.
 
 **Version 0.5.1** fixes gzip decoder compatibility with the Mooncakes
 toolchain. Incremental decoding still checks CRC-32 and ISIZE per member
@@ -26,8 +32,8 @@ crop and slice operations. Run the commands below from the repository root.
   **block (standard fixed-size opaque elements, spec §5)** via
   `decode_block` / `encode_block` / `assemble_attached_blocks` /
   `assemble_detached_blocks` (`Array[Bytes]` carrier, verbatim bytes with raw, hex, gzip, or bzip2)
-- **Encodings**: raw, hex, gzip, and bzip2 (little/big endian), and ASCII. The development
-  branch reads and writes attached, single-file detached, LIST, and formatted
+- **Encodings**: raw, hex, gzip, and bzip2 (little/big endian), and ASCII. The library
+  reads and writes attached, single-file detached, LIST, and formatted
   sequence layouts, with per-file line and byte skips.
   Block elements use raw, hex, gzip, or bzip2.
 - **Read**: strict magic line match (NRRD0005 only); standard fields normalized
@@ -37,10 +43,12 @@ crop and slice operations. Run the commands below from the repository root.
 - **Multi-file layouts**: `data file: LIST [subdim]` and
   `data file: fmt min max step [subdim]`. Shard validation checks raw, hex, gzip, or bzip2 byte
   lengths and ASCII token counts. The implicit subdim for a 1-D array gives
-  one value per file. Teem-style sequences support one `%d` conversion,
-  optional decimal width (up to 1024), and `%%`. Flags such as the `+` in
-  `%+03d` are outside Teem's sequence recognition. Expanded filenames are
-  bounded to a 1 MiB budget. LIST preserves spaces and leading hash signs
+  one value per file. Interoperability with Teem 1.11.0 was verified for
+  `%d`, `%3d`, `%03d`, and `%%` combined with `%03d`. The width limit
+  is 1024 and the expanded filename budget is 1 MiB. The library rejects
+  `%+03d`, `%-3d`, `%.3d`, `%i`, `%u`, and `%x` as sequence formats.
+  Teem treated each of those declarations with a range as one literal filename.
+  LIST preserves spaces and leading hash signs
   in filenames.
 - **Write**: `format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached` (no IO, symmetric attached/detached output, NRRD0005);

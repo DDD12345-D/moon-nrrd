@@ -11,7 +11,7 @@
 
 name = "DDD12345-D/moon-nrrd"
 
-version = "0.5.1"
+version = "0.6.0"
 
 readme = "README.mbt.md"
 
@@ -23,7 +23,7 @@ keywords = ["nrrd", "nhdr", "scientific", "imaging", "voxel", "grid", "teem", "p
 
 preferred_target = "wasm"
 
-description = "Pure MoonBit NRRD0005 read-write library: ten numeric types and opaque blocks, raw LE/BE, ASCII, hex, gzip, and bzip2, attached and detached layouts including LIST and filename sequences, metadata round-trip, and spatial crop/slice"
+description = "Pure MoonBit NRRD0005 I/O for numeric arrays and opaque blocks. Supports raw, ASCII, hex, gzip, bzip2, attached and detached data, LIST and decimal filename sequences, metadata round-tripping, and spatial crop and slice."
 
 import {
   "moonbitlang/x@0.5.7",

@@ -6,7 +6,11 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 路径（不经 Double）。核心层不做任何文件 IO——组装接口只返回字节/
 字符串，文件名由宿主决定并与头声明保持一致。
 
-## 当前开发范围
+## 版本与支持范围
+
+**0.6.0** 保留显式零跳过字段及其缺席状态，修复引号内水平制表符和字面
+反斜杠的写回、头字段中的浮点特殊值、16 位整数别名、字段值中的 `:=`
+以及空间方向标记校验。完整 `NrrdHeader` 字面量需按下文迁移说明补两个字段。
 
 **0.5.1** 修复 Mooncakes 工具链下的 gzip 解码兼容问题。增量解码仍逐个
 校验 gzip member 的 CRC-32 和 ISIZE，并保留串接 member 和逐文件跳过。
@@ -22,15 +26,16 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
   / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw / hex / gzip / bzip2 逐字节往返）**。
-- **编码与布局**：raw、hex、gzip、bzip2（均支持 little/big endian）和 ASCII。开发分支支持内嵌、
+- **编码与布局**：raw、hex、gzip、bzip2（均支持 little/big endian）和 ASCII。支持内嵌、
   单文件分离、LIST 与格式化文件名序列读写，以及逐文件 line/byte skip。
 
   block + ascii 不兼容（规范 §5），拒绝。
 - **多文件**：`data file: LIST [subdim]` 或 `data file: fmt min max step [subdim]`。
   逐片核对 raw、hex、gzip 或 bzip2 的字节数或 ASCII token 数，分片顺序沿用最快轴约定。
-  一维数组省略 subdim 时每片一个元素。序列兼容 Teem 的单个 `%d`、
-  数字宽度（如 `%03d`）和 `%%`，宽度上限 1024，展开文件名预算 1 MiB。
-  与 Teem 的序列识别范围一致，不支持 `%+03d` 等带标志的格式。
+  一维数组省略 subdim 时每片一个元素。与 Teem 1.11.0 实测通过的序列模板为
+  `%d`、`%3d`、`%03d` 和 `%%` 搭配 `%03d`。序列宽度上限 1024，
+  展开文件名预算 1 MiB。`%+03d`、`%-3d`、`%.3d`、`%i`、`%u`、`%x`
+  带范围时，库拒绝这些序列格式，Teem 在实测中将整段作为字面文件名。
   LIST 文件名保留首尾空格和行首井号。
 - **读侧**：magic 整行严格比对（仅 `NRRD0005`）；标准字段按别名/大小写
   归一后唯一（重复即拒）；`key:=value` 按规范允许重复（后值覆盖），键值
