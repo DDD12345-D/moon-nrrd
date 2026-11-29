@@ -221,9 +221,24 @@ test "labels quote is escaped and round-trips" {
   }
 }
 
-///| Backslash in quoted strings is rejected (no unambiguous spec
-///| escape; readers disagree on `\\`).
-test "labels backslash is rejected on write" {
+///|
+test "literal backslashes in labels and space units round-trip" {
+  let input = "NRRD0005\ntype: uint8\ndimension: 1\nsizes: 1\nencoding: raw\nspace dimension: 1\nspace origin: (0)\nspace units: \"m\\s\"\nlabels: \"a\\b\"\n"
+  let h = @moon-nrrd.parse_header(input)
+  let written = @moon-nrrd.assemble_attached(h, [42.0])
+  let (text, body) = @moon-nrrd.split_header_body(written)
+  let reread = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(text))
+  assert_eq(reread.labels, Some(["a\\b"]))
+  assert_eq(reread.space_units, Some(["m\\s"]))
+  assert_eq(@moon-nrrd.read_data(body, reread), [42.0])
+
+  let h = { ..h, labels: Some(["a\\\"b"]) }
+  let reread = @moon-nrrd.parse_header(@moon-nrrd.format_header(h))
+  assert_eq(reread.labels, h.labels)
+}
+
+///|
+test "final backslash in a quoted label is rejected on write" {
   let h = @moon-nrrd.NrrdHeader::{ metadata: None, list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
@@ -236,7 +251,7 @@ test "labels backslash is rejected on write" {
     space_origin: None,
     space_directions: [],
     space_units: None,
-    labels: Some(["a\\b"]),
+    labels: Some(["a\\"]),
     kinds: None,
     content: None,
     line_skip: 0,
@@ -1047,7 +1062,7 @@ test "non-ASCII is rejected in every writable string field" {
     msg="keyval value: \{enc_kv_err("k", "Ċv")}",
   )
   // 转义符 policy still holds alongside the ASCII contract:
-  // quote is the only escape in quoted tokens; backslash rejected
+  // A final backslash would escape the closing quote.
   let h_bs = @moon-nrrd.NrrdHeader::{ metadata: None, list_filenames: None, data_file_subdim: None, block_size: None, centers: None, sample_units: None, measurement_frame: None, keyvals: None, comments: None,
     dimension: 1,
     sizes: [1],
@@ -1060,7 +1075,7 @@ test "non-ASCII is rejected in every writable string field" {
     space_origin: None,
     space_directions: [],
     space_units: None,
-    labels: Some(["a\\b"]),
+    labels: Some(["a\\"]),
     kinds: None,
     content: None,
     line_skip: 0,

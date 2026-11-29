@@ -38,21 +38,27 @@ crop and slice operations. Run the commands below from the repository root.
   `data file: fmt min max step [subdim]`. Shard validation checks raw, hex, gzip, or bzip2 byte
   lengths and ASCII token counts. The implicit subdim for a 1-D array gives
   one value per file. Teem-style sequences support one `%d` conversion,
-  optional decimal width (up to 1024), and `%%`. Expanded filenames are
+  optional decimal width (up to 1024), and `%%`. Flags such as the `+` in
+  `%+03d` are outside Teem's sequence recognition. Expanded filenames are
   bounded to a 1 MiB budget. LIST preserves spaces and leading hash signs
   in filenames.
 - **Write**: `format_header` / `encode_data` / `assemble_attached` /
   `assemble_detached` (no IO, symmetric attached/detached output, NRRD0005);
   `format_keyval_line` provides spec-escaped key:=value tooling (key edge
   whitespace is part of the key and preserved; keys may share names with
-  standard fields — distinct namespaces per spec §1.2); keyvals and
+  standard fields). Standard field values can contain literal `:=` text.
+  The writer rejects custom keys that begin with a standard field and its
+  separator, such as `content: detail`. Keyvals and
   comments are replayed in canonical order, ahead of a terminal LIST
-  when present.
+  when present. Zero line and byte skips are omitted when writing. The data
+  offset is preserved, and the header model does not track explicit zero separately.
 - **Metadata fidelity**: labels / kinds / centers / space units / sample units
   / measurement frame / key:=value / comments round-trip by field meaning
   (comments by raw line content). `NrrdHeader.metadata` also carries
   min/max, old min/old max, spacings, thicknesses, axis mins/axis maxs,
-  and axis units.
+  and axis units. Quoted labels and units preserve literal non-final backslashes.
+  A final backslash would escape the closing quote and is rejected on write.
+  Readers that collapse consecutive backslashes may interpret those strings differently.
 - **Data ops**: Dimension-preserving crops and dimension-reducing slices
   support Double, native Int64 and UInt64, and fixed-width opaque blocks.
   Both operations update the shape and space origin.

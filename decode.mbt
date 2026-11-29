@@ -184,15 +184,8 @@ fn decode_raw(
 ///| ties-to-even).  No binary64 intermediate.  Overflow saturates
 ///| to ±inf; underflow to ±0 (signed).
 fn ascii_float_token(tok : String) -> Double raise NrrdError {
-  let t = tok.to_lower()
-  if t.contains("nan") {
-    return @double.not_a_number
-  }
-  if t.contains("-inf") {
-    return @double.neg_infinity
-  }
-  if t.contains("inf") {
-    return @double.infinity
+  if parse_float_special(tok) is Some(value) {
+    return value
   }
   let bits = f32_direct_bits(tok)
   Float::to_double(Float::reinterpret_from_int(bits))
@@ -201,16 +194,6 @@ fn ascii_float_token(tok : String) -> Double raise NrrdError {
 ///| ASCII binary64 value: same special-value rules; finite values
 ///| are kept as parsed (the decimal literal's nearest binary64).
 fn ascii_double_token(tok : String) -> Double raise NrrdError {
-  let t = tok.to_lower()
-  if t.contains("nan") {
-    return @double.not_a_number
-  }
-  if t.contains("-inf") {
-    return @double.neg_infinity
-  }
-  if t.contains("inf") {
-    return @double.infinity
-  }
   match parse_double_str(tok) {
     Some(v) => v
     None => raise NrrdError("ascii: cannot parse double '\{tok}'")

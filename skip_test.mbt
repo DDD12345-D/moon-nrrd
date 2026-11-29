@@ -46,6 +46,23 @@ test "attached and detached writers retain skips and emit real prefixes" {
 }
 
 ///|
+test "explicit zero skips normalize to omission without shifting attached data" {
+  let input = b"NRRD0005\ntype: uint8\ndimension: 1\nsizes: 2\nencoding: raw\nline skip: 0\nbyte skip: 0\n\n\x0a\x14"
+  let (header, body) = header_and_body(input)
+  assert_eq(header.line_skip, 0)
+  assert_eq(header.byte_skip, 0)
+  let values = @moon-nrrd.read_data(body, header)
+  assert_eq(values, [10.0, 20.0])
+  let written = @moon-nrrd.assemble_attached(header, values)
+  let (text, output_body) = @moon-nrrd.split_header_body(written)
+  let text = @moon-nrrd.bytes_to_ascii(text)
+  assert_true(!text.contains("line skip:") && !text.contains("byte skip:"))
+  let reread = @moon-nrrd.parse_header(text)
+  assert_eq(output_body, body)
+  assert_eq(@moon-nrrd.read_data(output_body, reread), values)
+}
+
+///|
 test "ordinary skips count LF and CRLF after attached header" {
   let input = b"NRRD0005\r\ntype: uint8\r\ndimension: 1\r\nsizes: 2\r\nencoding: raw\r\nline skip: 2\r\nbyte skip: 2\r\n\r\nA\r\nlonger\nXY\x11\x22tail"
   let (read, body) = header_and_body(input)

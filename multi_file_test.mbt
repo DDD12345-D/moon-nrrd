@@ -205,7 +205,7 @@ test "sequence validates syntax, progression, count and arithmetic before expans
     desc in [
       "p%d 1 2 0", "p%d 1 2 -1", "p%d 2 1 1", "p%d 1 3 1", "p%d 1 2 1 0", "p%d 1 2 1 2",
       "p%d 1 2 1 extra", "p%d 2147483648 2 1", "p%d -2147483648 2147483647 1", "p%d 1 2",
-      "p%03s 1 2 1", "p%d%03d 1 2 1", "p%1025d 1 2 1", "p%1024d 1 1025 1",
+      "p%03s 1 2 1", "p%+03d 1 2 1", "p%d%03d 1 2 1", "p%1025d 1 2 1", "p%1024d 1 1025 1",
     ] {
     let result = Ok(multi_header("uint8", "raw", "2", desc)) catch {
       error => Err(error)

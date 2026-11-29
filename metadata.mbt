@@ -60,16 +60,15 @@ fn parse_metadata_number(
   text : String,
   field : String,
 ) -> Double? raise NrrdError {
-  match text.to_lower() {
-    "nan" | "+nan" | "-nan" => None
-    "inf" | "+inf" | "infinity" | "+infinity" => Some(@double.infinity)
-    "-inf" | "-infinity" => Some(@double.neg_infinity)
-    _ =>
-      match parse_double_str(text) {
-        Some(value) if !value.is_inf() && !value.is_nan() => Some(value)
-        _ => raise NrrdError("\{field}: invalid number '\{text}'")
-      }
+  if split_ws_tokens(text).length() == 1 {
+    if parse_float_special(text) is Some(value) {
+      return if value.is_nan() { None } else { Some(value) }
+    }
+    if parse_decimal_double(text) is Some(value) && !value.is_inf() && !value.is_nan() {
+      return Some(value)
+    }
   }
+  raise NrrdError("\{field}: invalid number '\{text}'")
 }
 
 ///|
@@ -175,7 +174,7 @@ fn write_metadata(
   }
   if m.units is Some(units) {
     out.write_string(
-      "units: \{format_quoted_list(units, "units", allow_backslash=true)}\n",
+      "units: \{format_quoted_list(units, "units")}\n",
     )
   }
 }

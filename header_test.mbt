@@ -44,3 +44,38 @@ test "parse header with key-value pairs and comments" {
   assert_true(h.type_name == "int16", msg="alias short -> int16")
   assert_true(h.encoding == "ascii", msg="encoding")
 }
+
+///|
+test "NRRD type aliases decode the same values as their canonical types" {
+  for (canonical, aliases) in [
+    ("int8", ["signed char", "int8", "int8_t"]),
+    ("uint8", ["uchar", "unsigned char", "uint8", "uint8_t"]),
+    ("int16", ["short", "short int", "signed short", "signed short int", "int16", "int16_t"]),
+    ("uint16", ["ushort", "unsigned short", "unsigned short int", "uint16", "uint16_t"]),
+    ("int32", ["int", "signed int", "int32", "int32_t"]),
+    ("uint32", ["uint", "unsigned int", "uint32", "uint32_t"]),
+    ("int64", ["longlong", "long long", "long long int", "signed long long", "signed long long int", "int64", "int64_t"]),
+    ("uint64", ["ulonglong", "unsigned long long", "unsigned long long int", "uint64", "uint64_t"]),
+    ("float", ["float"]),
+    ("double", ["double"]),
+  ] {
+    for spelling in aliases {
+      let file = @moon-nrrd.ascii_to_bytes(
+        "NRRD0005\ntype: \{spelling}\ndimension: 1\nsizes: 1\nencoding: ascii\n\n42\n",
+      )
+      let (head, body) = @moon-nrrd.split_header_body(file)
+      let h = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(head))
+      assert_eq(h.type_name, canonical, msg=spelling)
+      match canonical {
+        "int64" => assert_eq(@moon-nrrd.read_int64(body, h), [42L], msg=spelling)
+        "uint64" => assert_eq(@moon-nrrd.read_uint64(body, h), [42UL], msg=spelling)
+        _ => assert_eq(@moon-nrrd.read_data(body, h), [42.0], msg=spelling)
+      }
+    }
+  }
+  let h = @moon-nrrd.parse_header(
+    "NRRD0005\ntype: block\nblock size: 1\ndimension: 1\nsizes: 1\nencoding: raw\n",
+  )
+  assert_eq(h.type_name, "block")
+  assert_eq(@moon-nrrd.read_block(b"\x2a", h), [b"\x2a"])
+}

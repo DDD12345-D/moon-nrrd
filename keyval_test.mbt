@@ -119,6 +119,58 @@ test "keyval round trip: standard field and same-name key coexist" {
   assert_true(m == "", msg=m)
 }
 
+///|
+test "standard field values can contain the key-value delimiter" {
+  let (head, body) = @moon-nrrd.split_header_body(
+    kv_file("content: x:=y\nlabels: \"x:=y\"\nsample units: x:=y"),
+  )
+  let h = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(head))
+  let (written, data) = @moon-nrrd.split_header_body(
+    @moon-nrrd.assemble_attached(h, @moon-nrrd.read_data(body, h)),
+  )
+  let reread = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(written))
+  for header in [h, reread] {
+    assert_eq(header.content, Some("x:=y"))
+    assert_eq(header.labels, Some(["x:=y"]))
+    assert_eq(header.sample_units, Some("x:=y"))
+    assert_true(header.keyvals is None)
+  }
+  assert_eq(data, body)
+}
+
+///|
+test "a detached filename can contain the key-value delimiter" {
+  let h = @moon-nrrd.parse_header(
+    "NRRD0005\ntype: uint8\ndimension: 1\nsizes: 1\nencoding: raw\ndata file: x:=y.raw\n",
+  )
+  let reread = @moon-nrrd.parse_header(@moon-nrrd.format_header(h))
+  for header in [h, reread] {
+    assert_eq(header.data_file, Some("x:=y.raw"))
+    assert_true(header.keyvals is None)
+    assert_eq(@moon-nrrd.read_data(b"\x2a", header), [42.0])
+  }
+}
+
+///|
+test "custom keys keep colons and values keep a second delimiter" {
+  for (line, key) in [
+    ("custom: detail:=x:=y", "custom: detail"),
+    ("content:tag:=x:=y", "content:tag"),
+    ("content:=x:=y", "content"),
+  ] {
+    let m = kv_roundtrip_err(line, key, "x:=y")
+    assert_true(m == "", msg=m)
+  }
+}
+
+///|
+test "custom key writer rejects a key that starts like a standard field" {
+  let result = Ok(@moon-nrrd.format_keyval_line("content: detail", "value")) catch {
+    error => Err(error)
+  }
+  assert_true(result is Err(@moon-nrrd.NrrdError(message)) && message.contains("standard field"))
+}
+
 // ── spec-escaped keys (§1.2) round trip ──────────────────────────
 
 test "keyval round trip: backslash escape in key" {

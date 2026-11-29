@@ -292,3 +292,21 @@ test "node crop retains the zero crossing on ascending and descending axes" {
     )
   }
 }
+
+///|
+test "NRRD floating-point special values work in header fields" {
+  let header = standard_head(
+    "4", "spacings: NaN(payload)\naxis mins: PrefixNAN-INF\nmin: prefix-INF\nmax: +INFINITY\n",
+  )
+  let m = header.metadata.unwrap()
+  assert_eq(m.spacings, Some([None]))
+  assert_eq(m.axis_mins, Some([None]))
+  assert_eq(m.min, Some(@double.neg_infinity))
+  assert_eq(m.max, Some(@double.infinity))
+  let reread = @moon-nrrd.parse_header(@moon-nrrd.format_header(header))
+  assert_eq(reread.metadata.unwrap().spacings, Some([None]))
+  let invalid = Ok(standard_head("4", "spacings: prefix-INF\n")) catch {
+    error => Err(error)
+  }
+  assert_true(invalid is Err(_))
+}

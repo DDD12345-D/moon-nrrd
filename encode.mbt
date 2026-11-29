@@ -36,10 +36,8 @@
 ///|   other C0 controls are rejected; leading/trailing whitespace is
 ///|   rejected (both readers trim, so it could not round-trip).
 ///| - `labels` / `space units` are quote-delimited: `"` is escaped as
-///|   `\"` (the only escape the spec defines); backslash is REJECTED
-///|   (the spec defines no backslash escape and readers disagree on
-///|   `\\`, so a literal backslash cannot be round-tripped safely);
-///|   newline/CR/controls are rejected.
+///|   `\"` (the only escape the spec defines). Non-final backslashes
+///|   are literal. A final backslash, newline, CR or control is rejected.
 ///| - `kinds` are bare whitespace-separated tokens: whitespace,
 ///|   quotes and controls inside a token are rejected.
 ///| - key:=value pairs: see `format_keyval_line` (spec §1.2 escapes
@@ -164,13 +162,8 @@ fn check_line_value_trimmed(s : String, field : String) -> Unit raise NrrdError 
   }
 }
 
-///| Encode a quoted token. NRRD escapes embedded quotes. For axis
-///| units, a non-final backslash is literal.
-fn format_quoted_token(
-  s : String,
-  field : String,
-  allow_backslash~ : Bool,
-) -> String raise NrrdError {
+///| Encode a quoted token with literal non-final backslashes.
+fn format_quoted_token(s : String, field : String) -> String raise NrrdError {
   let out = StringBuilder()
   out.write_string("\"")
   let mut i = 0
@@ -185,10 +178,6 @@ fn format_quoted_token(
         }
         if c == '"' {
           out.write_string("\\\"")
-        } else if c == '\\' && !allow_backslash {
-          raise NrrdError(
-            "\{field}: backslash in string has no spec escape and would not round-trip safely",
-          )
         } else if c == '\\' && i + 1 == s.length() {
           raise NrrdError("\{field}: a final backslash would escape the closing quote")
         } else if v < 32 {
@@ -214,7 +203,6 @@ fn format_quoted_token(
 fn format_quoted_list(
   ss : Array[String],
   field : String,
-  allow_backslash~ : Bool = false,
 ) -> String raise NrrdError {
   let out = StringBuilder()
   let mut first = true
@@ -222,7 +210,7 @@ fn format_quoted_list(
     if !first {
       out.write_string(" ")
     }
-    out.write_string(format_quoted_token(s, field, allow_backslash~))
+    out.write_string(format_quoted_token(s, field))
     first = false
   }
   out.to_string()
@@ -314,7 +302,8 @@ fn format_directions_value(rows : Array[Array[Double]?]) -> String raise NrrdErr
 ///| namespaces are distinct because the delimiter is `:=`).
 ///| Remaining guards: the decoded key must not contain `:=` (it is
 ///| the delimiter), must not start with `#` (the line would be read
-///| back as a comment), and must not be empty.
+///| back as a comment), must not begin with a standard field and its
+///| separator, and must not be empty.
 pub fn format_keyval_line(key : String, value : String) -> String raise NrrdError {
   if key.is_empty() {
     raise NrrdError("key:=value: empty key")
@@ -325,8 +314,16 @@ pub fn format_keyval_line(key : String, value : String) -> String raise NrrdErro
   if key.get_char(0) == Some('#') {
     raise NrrdError("key:=value: key must not start with '#' (would be a comment)")
   }
+  let escaped_key = escape_keyval_string(key, "key:=value key")
+  let colon = first_header_colon(escaped_key)
+  if colon >= 0 {
+    let field = canonical_field_id(normalize_field_name(slice_str(escaped_key, 0, colon)))
+    if is_standard_field_separator(escaped_key, colon, field) {
+      raise NrrdError("key:=value: key begins with a standard field and its separator")
+    }
+  }
   let out = StringBuilder()
-  out.write_string(escape_keyval_string(key, "key:=value key"))
+  out.write_string(escaped_key)
   out.write_string(":=")
   out.write_string(escape_keyval_string(value, "key:=value value"))
   out.to_string()

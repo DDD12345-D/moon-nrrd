@@ -178,15 +178,37 @@ fn parse_int_str(s : String) -> Int? {
   }
 }
 
+///| NRRD §2 recognizes specials by substring, in this order.
+fn parse_float_special(token : String) -> Double? {
+  let lower = token.to_lower()
+  if lower.contains("nan") {
+    Some(@double.not_a_number)
+  } else if lower.contains("-inf") {
+    Some(@double.neg_infinity)
+  } else if lower.contains("inf") {
+    Some(@double.infinity)
+  } else {
+    None
+  }
+}
+
 ///| Parse a decimal double using the core conversion (correctly
 ///| rounded, bounded work). The hand-rolled parser was replaced
 ///| after review: its exponent accumulated in Int without bounds
 ///| and scaled by a linear loop. Returns None on malformed input.
-fn parse_double_str(s : String) -> Double? {
+fn parse_decimal_double(s : String) -> Double? {
   try {
     Some(@string.parse_double(s))
   } catch {
     _ => None
+  }
+}
+
+///|
+fn parse_double_str(s : String) -> Double? {
+  match parse_float_special(s) {
+    Some(value) => Some(value)
+    None => parse_decimal_double(s)
   }
 }
 
@@ -217,8 +239,6 @@ fn split_ws_tokens(s : String) -> Array[String] {
 ///| a literal backslash. NOTE: pynrrd lexes quoted lists with POSIX
 ///| shlex rules, where `\\` collapses to one backslash; files whose
 ///| labels contain backslashes may therefore differ between readers.
-///| The existing labels and space-units writer rejects literal
-///| backslashes to retain compatibility with that reference reader.
 fn parse_quoted_tokens(s : String, require_quotes~ : Bool = false) -> Array[String] raise NrrdError {
   let out : Array[String] = []
   let n = s.length()
@@ -412,14 +432,41 @@ fn canonical_field_id(s : String) -> String {
   }
 }
 
+///|
+fn first_header_colon(line : String) -> Int {
+  for at in 0..<line.length() {
+    if char_at(line, at) == ':' {
+      return at
+    }
+  }
+  -1
+}
+
+///| A known field with a colon and whitespace takes precedence over
+///| a later custom delimiter. This also leaves `type:=value` as a key.
+fn is_standard_field_separator(line : String, colon : Int, field : String) -> Bool {
+  if !(line.get_char(colon + 1) is Some(c) && is_ws(c)) {
+    return false
+  }
+  match field {
+    "dimension" | "sizes" | "type" | "encoding" | "endian" | "datafile"
+    | "space" | "spacedimension" | "spaceorigin" | "spacedirections" | "spaceunits"
+    | "min" | "max" | "oldmin" | "oldmax" | "spacings" | "thicknesses"
+    | "axismins" | "axismaxs" | "units" | "labels" | "kinds" | "centerings"
+    | "sampleunits" | "measurementframe" | "content" | "blocksize"
+    | "lineskip" | "byteskip" | "number" => true
+    _ => false
+  }
+}
+
 ///| Normalize a type descriptor to its canonical short name.
 pub fn normalize_type(t : String) -> String raise NrrdError {
   let x = normalize_field_name(t)
   match x {
     "signedchar" | "int8" | "int8_t" => "int8"
     "uchar" | "unsignedchar" | "uint8" | "uint8_t" => "uint8"
-    "short" | "shortint" | "signedshort" | "int16" | "int16_t" => "int16"
-    "ushort" | "unsignedshort" | "uint16" | "uint16_t" => "uint16"
+    "short" | "shortint" | "signedshort" | "signedshortint" | "int16" | "int16_t" => "int16"
+    "ushort" | "unsignedshort" | "unsignedshortint" | "uint16" | "uint16_t" => "uint16"
     "int" | "signedint" | "int32" | "int32_t" => "int32"
     "uint" | "unsignedint" | "uint32" | "uint32_t" => "uint32"
     "longlong"
@@ -818,19 +865,21 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       }
       continue
     }
-    // key:=value vs field: the pair is delimited by the FIRST ":="
-    // substring on the line (spec §1.2) — the key may itself contain
-    // ':' (only the substring ":=" is banned inside a key). When no
-    // ":=" appears, the line is a field specification split at the
-    // first ':'.
+    let colon = first_header_colon(line)
+    if colon < 0 {
+      raise NrrdError("header line without ':': '\{line}'")
+    }
+    let fname = canonical_field_id(normalize_field_name(slice_str(line, 0, colon)))
+    // Check the standard-field delimiter before looking for the first
+    // ":=" in a custom line. The custom key may contain other colons.
     let n_line = line.length()
     let mut kv_at = -1
-    let mut k = 0
-    while kv_at < 0 && k + 1 < n_line {
-      if char_at(line, k) == ':' && char_at(line, k + 1) == '=' {
-        kv_at = k
-      } else {
-        k = k + 1
+    if !is_standard_field_separator(line, colon, fname) {
+      for k in colon..<(n_line - 1) {
+        if char_at(line, k) == ':' && char_at(line, k + 1) == '=' {
+          kv_at = k
+          break
+        }
       }
     }
     if kv_at >= 0 {
@@ -865,26 +914,12 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
       }
       continue
     }
-    let mut colon = -1
-    let mut k2 = 0
-    while k2 < line.length() {
-      if char_at(line, k2) == ':' {
-        colon = k2
-        k2 = line.length()
-      } else {
-        k2 = k2 + 1
-      }
-    }
-    if colon < 0 {
-      raise NrrdError("header line without ':': '\{line}'")
-    }
     // Field-specification uniqueness (spec §1.2: "Each field specification
     // may appear no more than once in the nrrd header"). Enforced after
     // case-folding, space-stripping and alias normalization; a repeated
     // field is rejected even when its content is identical. Applies to
     // every `field: desc` line (standard fields and unknown fields alike);
     // `key:=value` custom pairs are exempt (handled above).
-    let fname = canonical_field_id(normalize_field_name(slice_str(line, 0, colon)))
     for s in seen_fields {
       if s == fname {
         raise NrrdError(
