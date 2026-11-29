@@ -154,10 +154,45 @@ fn effective_space_dim(h : NrrdHeader) -> Int? raise NrrdError {
   }
 }
 
-///| Crop metadata only (no value operation).  Per-axis fields
-///| (labels/kinds/directions) keep the same count; only sizes and
-///| space_origin change.  space/space_dimension/space_units are
-///| basic fields and are NOT modified by crop.
+///| Keep a narrower kind when the selected components still describe it.
+///| Otherwise a shortened fixed-size kind becomes unknown (NRRD §6).
+///| Teem treats a masked 2D matrix as five components: mask plus four.
+fn shortened_axis_kind(kind : String, start : Int, size : Int) -> String {
+  match kind.to_lower() {
+    "4-color" => if size == 3 { "3-color" } else { "???" }
+    "rgba-color" | "rgbacolor" | "rgba" =>
+      if start == 0 && size == 3 { "RGB-color" } else { "???" }
+    "4-vector" =>
+      match size {
+        2 => "2-vector"
+        3 => "3-vector"
+        _ => "???"
+      }
+    "3-vector" => if size == 2 { "2-vector" } else { "???" }
+    "2d-masked-symmetric-matrix" | "2d-masked-sym-matrix"
+    | "2d-masked-symmetric-tensor" | "2d-masked-sym-tensor" =>
+      if start == 1 && size == 3 { "2D-symmetric-matrix" } else { "???" }
+    "2d-masked-matrix" | "2d-masked-tensor" =>
+      if start == 1 && size == 4 { "2D-matrix" } else { "???" }
+    "3d-masked-symmetric-matrix" | "3d-masked-sym-matrix"
+    | "3d-masked-symmetric-tensor" | "3d-masked-sym-tensor" =>
+      if start == 1 && size == 6 { "3D-symmetric-matrix" } else { "???" }
+    "3d-masked-matrix" | "3d-masked-tensor" =>
+      if start == 1 && size == 9 { "3D-matrix" } else { "???" }
+    "stub" | "scalar" | "complex" | "2-vector" | "3-color"
+    | "rgb-color" | "rgbcolor" | "rgb" | "hsv-color" | "hsvcolor" | "hsv"
+    | "xyz-color" | "3-gradient" | "3-normal" | "quaternion"
+    | "2d-symmetric-matrix" | "2d-sym-matrix" | "2d-symmetric-tensor" | "2d-sym-tensor"
+    | "2d-matrix" | "2d-tensor"
+    | "3d-symmetric-matrix" | "3d-sym-matrix" | "3d-symmetric-tensor" | "3d-sym-tensor"
+    | "3d-matrix" | "3d-tensor" => "???"
+    _ => kind
+  }
+}
+
+///| Crop metadata while retaining the axis count and kind information
+///| compatible with the selected samples. Update sizes, dependent
+///| axis metadata and space origin. World coordinate units stay fixed.
 pub fn crop_meta(
   h : NrrdHeader,
   start : Array[Int],
@@ -202,7 +237,14 @@ pub fn crop_meta(
     None => None
   }
   let new_kinds : Array[String]? = match h.kinds {
-    Some(ks) => Some(ks.copy())
+    Some(ks) =>
+      Some(Array::makei(h.dimension, axis => {
+        if size[axis] == h.sizes[axis] {
+          ks[axis]
+        } else {
+          shortened_axis_kind(ks[axis], start[axis], size[axis])
+        }
+      }))
     None => None
   }
   let new_centers : Array[String]? = match h.centers {

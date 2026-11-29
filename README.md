@@ -134,7 +134,7 @@ moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file block_te
 # 案例 2：元数据往返 + 裁剪 + 切片轴字段对应（6/6）
 moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file meta_case_test.mbt
 
-# 复核追加：key:=value 完整文件往返回归（7/7，键首尾空格/同名键共存/
+# 复核追加：key:=value 完整文件往返回归（11/11，键首尾空格/同名键共存/
 # 键值转义；含 source:=demo、`source :=demo`、`type:=demo` 三例）
 moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file keyval_test.mbt
 

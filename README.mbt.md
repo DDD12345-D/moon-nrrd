@@ -122,7 +122,7 @@ moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file block_te
 # 4. Case 2: metadata round trip + crop + slice axis mapping (6/6)
 moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file meta_case_test.mbt
 
-# 5. key:=value full-file round-trip regression (7/7)
+# 5. key:=value full-file round-trip regression (11/11)
 #    edge-whitespace keys preserved, standard-field-name keys coexist,
 #    spec-escaped keys/values round-trip
 moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file keyval_test.mbt
