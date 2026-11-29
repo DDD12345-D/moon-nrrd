@@ -242,8 +242,8 @@ LF 或 CRLF 跳行。gzip 和 bzip2 都在解压后跳字节，其他编码直�
   `data file` 声明，路径安全与"名实一致"是宿主责任。
 - pynrrd 使用 POSIX shlex，可能把连续两个反斜杠折叠为一个，含这类
   标签的文件在两实现间可能读出不同的字符串。
-- `line skip: 0` 和 `byte skip: 0` 写回时省略。数据定位保持等价，
-  `NrrdHeader` 无法区分显式零和缺席。
+- `line skip: 0` 和 `byte skip: 0` 各自保留出现状态。原头省略的零值
+  写回继续省略，两种写法均从相同的数据位置读取。
 - **元数据往返是语义往返而非字节复刻**：写回字段序为 canonical 序
   （规范 §1.5 允许"up to field specification ordering"）；空间向量/
   measurement frame 数值文本规范化为 `x.0` 十进制（如 `(1.0,0.0)`，
@@ -265,7 +265,11 @@ space units 仍按世界坐标分量保留。
 
 ### 从 0.4.0 迁移
 
-逐字段构造 `NrrdHeader::{…}` 时补上 `metadata: None`。原有代码若从
+逐字段构造 `NrrdHeader::{…}` 时补上 `metadata: None`。从 0.5.1 迁移的
+完整字面量还需补上 `line_skip_zero_explicit: false` 和
+`byte_skip_zero_explicit: false`。如需显式写零，将对应标记置为 `true`。
+`line_skip` 和 `byte_skip` 仍为整数，缺席与显式零的有效跳过量均为零。
+原有代码若从
 `parse_header` 获得头部，可继续直接使用。需要设置新字段时，用
 `NrrdMetadata::empty()` 构造起点，按需更新字段，再把元数据赋给
 `metadata: Some(…)`。已有元数据时，可直接更新其中所需的字段。

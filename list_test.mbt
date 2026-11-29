@@ -29,6 +29,8 @@ fn list_hdr(
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
     list_filenames: Some(filenames.copy()),
     data_file_subdim: subdim,
     block_size: None,
@@ -272,6 +274,8 @@ test "list header detection and subdim helpers" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_false(@moon-nrrd.is_list_header(h_plain))
 }

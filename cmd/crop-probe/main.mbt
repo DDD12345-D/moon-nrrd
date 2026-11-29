@@ -57,6 +57,8 @@ fn main raise {
     content: Some("crop-probe/original"),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   // 12 values: for (x,y,z) in [0,2)x[0,3)x[0,2):
   //   linear_idx = x + 2*y + 6*z  (first-axis-fastest)

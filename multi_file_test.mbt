@@ -200,12 +200,32 @@ test "single detached filename may contain a literal percent and spaces" {
 }
 
 ///|
+test "decimal sequence widths and escaped percents survive write and read" {
+  for (format, names) in [
+    ("part%d.raw", ["part1.raw", "part2.raw"]),
+    ("part%3d.raw", ["part  1.raw", "part  2.raw"]),
+    ("part%03d.raw", ["part001.raw", "part002.raw"]),
+    ("part%%-%03d.raw", ["part%-001.raw", "part%-002.raw"]),
+  ] {
+    let header = multi_header("uint8", "raw", "2", format + " 1 2 1")
+    let payload = b"\x2a\x2b"
+    let (head, files) = @moon-nrrd.assemble_multi_file(header, payload)
+    assert_eq(files.map(file => file.0), names)
+    let (reread, reassembled) = split_multi_files(head, files)
+    assert_eq(reassembled, payload)
+    assert_eq(@moon-nrrd.decode_data(reassembled, reread), [42.0, 43.0])
+  }
+}
+
+///|
 test "sequence validates syntax, progression, count and arithmetic before expansion" {
   for
     desc in [
       "p%d 1 2 0", "p%d 1 2 -1", "p%d 2 1 1", "p%d 1 3 1", "p%d 1 2 1 0", "p%d 1 2 1 2",
       "p%d 1 2 1 extra", "p%d 2147483648 2 1", "p%d -2147483648 2147483647 1", "p%d 1 2",
-      "p%03s 1 2 1", "p%+03d 1 2 1", "p%d%03d 1 2 1", "p%1025d 1 2 1", "p%1024d 1 1025 1",
+      "p%03s 1 2 1", "p%+03d 1 2 1", "p%-3d 1 2 1", "p%.3d 1 2 1",
+      "p%i 1 2 1", "p%u 1 2 1", "p%x 1 2 1",
+      "p%d%03d 1 2 1", "p%1025d 1 2 1", "p%1024d 1 1025 1",
     ] {
     let result = Ok(multi_header("uint8", "raw", "2", desc)) catch {
       error => Err(error)

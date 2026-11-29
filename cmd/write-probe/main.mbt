@@ -77,6 +77,8 @@ fn cell_header(
     content: Some(content),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
 }
 
@@ -142,6 +144,8 @@ fn write_multi_sample(out_dir : String) -> Unit raise @nrrd.NrrdError {
     content: Some("extra/multi2x3x2"),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let full = @nrrd.assemble_attached(h, vs)
   write_file(join_path(out_dir, "multi2x3x2_att.nrrd"), full)
@@ -172,6 +176,8 @@ fn write_spatial_sample(out_dir : String) -> Unit raise @nrrd.NrrdError {
     content: Some("extra/spatial-meta"),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let (head, payload) = @nrrd.assemble_detached(h, vs)
   write_file(join_path(out_dir, "spatial_meta_det.nhdr"), head)

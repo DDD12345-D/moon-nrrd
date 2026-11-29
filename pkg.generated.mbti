@@ -136,6 +136,8 @@ pub(all) struct NrrdHeader {
   content : String?
   line_skip : Int32
   byte_skip : Int32
+  line_skip_zero_explicit : Bool
+  byte_skip_zero_explicit : Bool
   list_filenames : Array[String]?
   data_file_subdim : Int32?
   block_size : Int32?

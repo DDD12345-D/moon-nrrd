@@ -28,6 +28,8 @@ fn enc_hdr(
     content: content,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
 }
 
@@ -152,6 +154,8 @@ test "format_header round-trips through parse_header" {
     content: Some("x:y"),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let s = @moon-nrrd.format_header(h)
   let h2 = @moon-nrrd.parse_header(s)
@@ -211,6 +215,8 @@ test "labels quote is escaped and round-trips" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let s = @moon-nrrd.format_header(h)
   assert_true(s.contains("\\\""), msg="escape sequence must appear: \{s}")
@@ -275,6 +281,8 @@ test "final backslash in a quoted label is rejected on write" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let m = enc_hdr_err(h)
   assert_true(m.contains("backslash"), msg="got: \{m}")
@@ -299,6 +307,8 @@ test "labels newline is rejected on write" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let m = enc_hdr_err(h)
   assert_true(m.contains("control character"), msg="got: \{m}")
@@ -325,6 +335,8 @@ test "content newline and edge whitespace are rejected" {
       content: Some(c),
       line_skip: 0,
       byte_skip: 0,
+      line_skip_zero_explicit: false,
+      byte_skip_zero_explicit: false,
     }
   }
   assert_true(enc_hdr_err(mk("a\nb")).contains("control"), msg="newline")
@@ -355,6 +367,8 @@ test "kinds whitespace and quote are rejected" {
       content: None,
       line_skip: 0,
       byte_skip: 0,
+      line_skip_zero_explicit: false,
+      byte_skip_zero_explicit: false,
     }
   }
   assert_true(enc_hdr_err(mk(["a b"])).contains("whitespace"), msg="space in kind")
@@ -382,6 +396,8 @@ test "data file newline and edge whitespace are rejected" {
       content: None,
       line_skip: 0,
       byte_skip: 0,
+      line_skip_zero_explicit: false,
+      byte_skip_zero_explicit: false,
     }
   }
   assert_true(enc_hdr_err(mk("a\nNRRD0005")).contains("control"), msg="newline injection")
@@ -415,6 +431,8 @@ test "format_header rejects unsupported and inconsistent fields" {
       content: None,
       line_skip: line_skip,
       byte_skip: 0,
+      line_skip_zero_explicit: false,
+      byte_skip_zero_explicit: false,
     }
   }
   assert_true(enc_hdr_err(mk("int64", "raw", Some("little"), 0)) == "", msg="int64 header is writable text")
@@ -441,6 +459,8 @@ test "format_header rejects unsupported and inconsistent fields" {
       content: None,
       line_skip: 0,
       byte_skip: 0,
+      line_skip_zero_explicit: false,
+      byte_skip_zero_explicit: false,
     }
   }
   assert_true(enc_hdr_err(mk_block(Some(3), "raw")) == "", msg="block with block size is writable")
@@ -832,6 +852,8 @@ test "dimension product overflow is refused" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let m = enc_data_err([0.0], h)
   assert_true(m.contains("overflow"), msg="got: \{m}")
@@ -858,6 +880,8 @@ test "raw byte product overflow is refused" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let m = enc_data_err_budget([0.0], h, 1073741824) // budget 2^30: only the byte check can fire
   assert_true(m.contains("byte length overflow"), msg="got: \{m}")
@@ -952,6 +976,8 @@ test "non-ASCII is rejected in every writable string field" {
       content: Some(c),
       line_skip: 0,
       byte_skip: 0,
+      line_skip_zero_explicit: false,
+      byte_skip_zero_explicit: false,
     }
   }
   // Ċ (U+010A): low byte is 0x0A — the exact injection反例
@@ -989,6 +1015,8 @@ test "non-ASCII is rejected in every writable string field" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_true(enc_hdr_err(h_df).contains("non-ASCII"), msg="data file")
   // labels (quoted token path)
@@ -1009,6 +1037,8 @@ test "non-ASCII is rejected in every writable string field" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_true(enc_hdr_err(h_lb).contains("non-ASCII"), msg="labels")
   // space units (quoted token path)
@@ -1029,6 +1059,8 @@ test "non-ASCII is rejected in every writable string field" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_true(enc_hdr_err(h_su).contains("non-ASCII"), msg="space units")
   // space
@@ -1049,6 +1081,8 @@ test "non-ASCII is rejected in every writable string field" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_true(enc_hdr_err(h_sp).contains("non-ASCII"), msg="space")
   // kinds (bare token path)
@@ -1069,6 +1103,8 @@ test "non-ASCII is rejected in every writable string field" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_true(enc_hdr_err(h_kd).contains("non-ASCII"), msg="kinds")
   // key:=value key and value
@@ -1099,6 +1135,8 @@ test "non-ASCII is rejected in every writable string field" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   assert_true(enc_hdr_err(h_bs).contains("backslash"), msg="backslash in labels")
   // keyval value escapes backslash (does not reject) and never leaks

@@ -29,6 +29,8 @@ fn i64_hdr(
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
     list_filenames: None,
     data_file_subdim: None,
     block_size: None,

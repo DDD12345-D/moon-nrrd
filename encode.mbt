@@ -526,10 +526,10 @@ pub fn format_header(h : NrrdHeader) -> String raise NrrdError {
     Some(c) => out.write_string("content: \{c}\n")
     None => ()
   }
-  if h.line_skip != 0 {
+  if h.line_skip != 0 || h.line_skip_zero_explicit {
     out.write_string("line skip: \{h.line_skip}\n")
   }
-  if h.byte_skip != 0 {
+  if h.byte_skip != 0 || h.byte_skip_zero_explicit {
     out.write_string("byte skip: \{h.byte_skip}\n")
   }
   match data_file {

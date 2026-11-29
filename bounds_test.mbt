@@ -415,6 +415,8 @@ test "constructed header validates and decodes without parse_header" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   @moon-nrrd.validate_header(h) // must accept a legal constructed header
   let v = @moon-nrrd.decode_data(edge_bytes([0xf6, 0xff, 0x0a, 0x00]), h)
@@ -440,6 +442,8 @@ test "constructed invalid header is rejected inside decode_data" {
     content: None,
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let mut msg = ""
   try {

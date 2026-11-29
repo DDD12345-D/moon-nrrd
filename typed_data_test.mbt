@@ -140,6 +140,8 @@ test "block crop and slice across LIST shards preserve block boundaries and phys
     list_filenames: Some(["r0.raw", "r1.raw", "r2.raw"]),
     line_skip: 1,
     byte_skip: -1,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   let input = [
     b"\x00\x00\xff", b"\x01\x81\xfe", b"\x02\x82\xfd", b"\x03\x83\xfc", b"\x04\x84\xfb",

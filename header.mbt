@@ -8,7 +8,8 @@
 ///| `field: desc` line may appear at most once (alias/case folded);
 ///| `key:=value` custom pairs may repeat.
 
-///|
+///| Skip counts default to zero. The corresponding
+///| `*_skip_zero_explicit` flag controls emission when that count is zero.
 pub(all) struct NrrdHeader {
   dimension : Int
   sizes : Array[Int]
@@ -26,6 +27,8 @@ pub(all) struct NrrdHeader {
   content : String?
   line_skip : Int
   byte_skip : Int
+  line_skip_zero_explicit : Bool
+  byte_skip_zero_explicit : Bool
   list_filenames : Array[String]?
   data_file_subdim : Int?
   block_size : Int?
@@ -797,8 +800,8 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
   let mut labels : Array[String]? = None
   let mut kinds : Array[String]? = None
   let mut content : String? = None
-  let mut line_skip = 0
-  let mut byte_skip = 0
+  let mut line_skip : Int? = None
+  let mut byte_skip : Int? = None
   let mut list_filenames : Array[String]? = None
   let mut data_file_subdim : Int? = None
   let mut block_size : Int? = None
@@ -997,11 +1000,11 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
         None => raise NrrdError("block size: cannot parse '\{desc}'")
       }
       "lineskip" => match parse_int_str(desc) {
-        Some(v) => line_skip = v
+        Some(v) => line_skip = Some(v)
         None => raise NrrdError("line skip: cannot parse '\{desc}'")
       }
       "byteskip" => match parse_int_str(desc) {
-        Some(v) => byte_skip = v
+        Some(v) => byte_skip = Some(v)
         None => raise NrrdError("byte skip: cannot parse '\{desc}'")
       }
       _ => continue // unknown/harmless fields are ignored
@@ -1025,8 +1028,10 @@ pub fn parse_header(text : String) -> NrrdHeader raise NrrdError {
     labels,
     kinds,
     content,
-    line_skip,
-    byte_skip,
+    line_skip: line_skip.unwrap_or(0),
+    byte_skip: byte_skip.unwrap_or(0),
+    line_skip_zero_explicit: line_skip == Some(0),
+    byte_skip_zero_explicit: byte_skip == Some(0),
     list_filenames,
     data_file_subdim,
     block_size,

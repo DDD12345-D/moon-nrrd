@@ -46,20 +46,53 @@ test "attached and detached writers retain skips and emit real prefixes" {
 }
 
 ///|
-test "explicit zero skips normalize to omission without shifting attached data" {
-  let input = b"NRRD0005\ntype: uint8\ndimension: 1\nsizes: 2\nencoding: raw\nline skip: 0\nbyte skip: 0\n\n\x0a\x14"
-  let (header, body) = header_and_body(input)
-  assert_eq(header.line_skip, 0)
-  assert_eq(header.byte_skip, 0)
-  let values = @moon-nrrd.read_data(body, header)
-  assert_eq(values, [10.0, 20.0])
-  let written = @moon-nrrd.assemble_attached(header, values)
-  let (text, output_body) = @moon-nrrd.split_header_body(written)
-  let text = @moon-nrrd.bytes_to_ascii(text)
-  assert_true(!text.contains("line skip:") && !text.contains("byte skip:"))
-  let reread = @moon-nrrd.parse_header(text)
-  assert_eq(output_body, body)
-  assert_eq(@moon-nrrd.read_data(output_body, reread), values)
+test "explicit zero and absent skips independently round-trip without padding" {
+  let payload = b"\x0a\x14"
+  let values = [10.0, 20.0]
+  for (fields, line, byte) in [
+    ("", false, false),
+    ("LineSkip: +0\n", true, false),
+    ("Byte Skip: -0\n", false, true),
+    ("line skip: 0\nbyte skip: 0\n", true, true),
+  ] {
+    let header = skip_header("raw", "2", fields)
+    assert_eq(header.line_skip, 0)
+    assert_eq(header.byte_skip, 0)
+    assert_eq(header.line_skip_zero_explicit, line)
+    assert_eq(header.byte_skip_zero_explicit, byte)
+    assert_eq(@moon-nrrd.read_data(payload, header), values)
+    let (head, body) = @moon-nrrd.split_header_body(
+      @moon-nrrd.assemble_attached(header, values),
+    )
+    let text = @moon-nrrd.bytes_to_ascii(head)
+    assert_eq(text.contains("line skip: 0\n"), line)
+    assert_eq(text.contains("byte skip: 0\n"), byte)
+    assert_eq(body, payload)
+    let reread = @moon-nrrd.parse_header(text)
+    assert_eq(@moon-nrrd.format_header(reread), text)
+    assert_eq(@moon-nrrd.read_data(body, reread), values)
+
+    let detached = { ..header, data_file: Some("pixels.raw") }
+    let (detached_head, shard) = @moon-nrrd.assemble_detached(detached, values)
+    let text = @moon-nrrd.bytes_to_ascii(detached_head)
+    assert_eq(text.contains("line skip: 0\n"), line)
+    assert_eq(text.contains("byte skip: 0\n"), byte)
+    assert_eq(shard, payload)
+    assert_eq(@moon-nrrd.read_data(shard, @moon-nrrd.parse_header(text)), values)
+  }
+}
+
+///|
+test "computed headers retain explicit zero skip markers" {
+  let header = skip_header("raw", "2 2", "line skip: 0\nbyte skip: 0\n")
+  let input = @moon-nrrd.NrrdData::{ header, values: [1.0, 2.0, 3.0, 4.0] }
+  let crop = @moon-nrrd.crop_data(input, [0, 0], [1, 2])
+  let slice = @moon-nrrd.slice_data(input, 0, 0)
+  for output in [crop, slice] {
+    let head = @moon-nrrd.format_header(output.header)
+    assert_true(head.contains("line skip: 0\n") && head.contains("byte skip: 0\n"))
+    assert_eq(output.values, [1.0, 3.0])
+  }
 }
 
 ///|

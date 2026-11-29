@@ -62,6 +62,8 @@ fn wr_hdr(
     content: Some(content),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
 }
 

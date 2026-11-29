@@ -255,6 +255,8 @@ pub fn crop_meta(
     content: h.content,
     line_skip: h.line_skip,
     byte_skip: h.byte_skip,
+    line_skip_zero_explicit: h.line_skip_zero_explicit,
+    byte_skip_zero_explicit: h.byte_skip_zero_explicit,
   }
 }
 
@@ -504,6 +506,8 @@ pub fn slice_meta(
     content: h.content,
     line_skip: h.line_skip,
     byte_skip: h.byte_skip,
+    line_skip_zero_explicit: h.line_skip_zero_explicit,
+    byte_skip_zero_explicit: h.byte_skip_zero_explicit,
   }
 }
 

@@ -58,6 +58,8 @@ fn main raise {
     content: Some("slice-probe/original"),
     line_skip: 0,
     byte_skip: 0,
+    line_skip_zero_explicit: false,
+    byte_skip_zero_explicit: false,
   }
   // 60 values: for (x,y,z) in [0,3)x[0,4)x[0,5):
   //   linear_idx = x + 3*y + 12*z  (first-axis-fastest)

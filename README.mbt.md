@@ -50,8 +50,8 @@ crop and slice operations. Run the commands below from the repository root.
   The writer rejects custom keys that begin with a standard field and its
   separator, such as `content: detail`. Keyvals and
   comments are replayed in canonical order, ahead of a terminal LIST
-  when present. Zero line and byte skips are omitted when writing. The data
-  offset is preserved, and the header model does not track explicit zero separately.
+  when present. Explicit zero line and byte skips are preserved independently.
+  An omitted skip remains omitted, and both forms use the same data offset.
 - **Metadata fidelity**: labels / kinds / centers / space units / sample units
   / measurement frame / key:=value / comments round-trip by field meaning
   (comments by raw line content). `NrrdHeader.metadata` also carries
@@ -208,6 +208,11 @@ Slices remove the chosen axis from all five lists and retain space units.
 ### Migrating from 0.4.0
 
 Add `metadata: None` to existing complete `NrrdHeader::{ ... }` literals.
+When migrating from 0.5.1, also add `line_skip_zero_explicit: false` and
+`byte_skip_zero_explicit: false` to complete literals. Use `true` on the
+corresponding flag to deliberately write a zero skip. The integer fields
+still determine the data offset, with zero for either absent or explicit zero.
+Parsed headers and record updates (`{ ..header, ... }`) carry the flags.
 Headers returned by `parse_header` can be used directly. To set new fields,
 start with `NrrdMetadata::empty()`, update the desired fields, and set
 `metadata: Some(...)`. Update existing metadata directly when present.
