@@ -8,6 +8,9 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 
 ## 当前开发范围
 
+**0.5.1** 修复 Mooncakes 工具链下的 gzip 解码兼容问题。增量解码仍逐个
+校验 gzip member 的 CRC-32 和 ISIZE，并保留串接 member 和逐文件跳过。
+
 **0.5.0** 新增 LIST 写出、格式化文件名序列读写、逐文件跳过、64 位整数
 与 block 裁切、九个标准元数据字段，以及 hex、gzip 和 bzip2。
 上一版本 0.4.0 覆盖 raw/ASCII、内嵌和单文件分离读写、LIST 读取及原有

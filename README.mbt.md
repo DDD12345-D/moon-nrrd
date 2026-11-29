@@ -9,6 +9,10 @@ bytes and strings only.
 
 ## Current development scope
 
+**Version 0.5.1** fixes gzip decoder compatibility with the Mooncakes
+toolchain. Incremental decoding still checks CRC-32 and ISIZE per member
+and supports concatenated members and per-file skips.
+
 **Version 0.5.0** adds LIST writing, formatted filename sequence read/write,
 per-file skips, crop/slice for 64-bit integers and opaque blocks, nine standard
 metadata fields, and hex, gzip, and bzip2. Version 0.4.0 covered raw and ASCII,
