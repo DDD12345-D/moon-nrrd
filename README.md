@@ -8,8 +8,10 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 
 ## 当前开发范围
 
-公开包 0.4.0 的验收基线为 raw 和 ASCII。下列能力包括本地验收分支新增的
-hex、gzip 和 bzip2。
+本源码对应 **0.5.0 发布候选**。已发布的 0.4.0 覆盖 raw/ASCII、内嵌和
+单文件分离读写、LIST 读取及原有裁切能力。0.5.0 增加 LIST 写出、格式化
+序列读写、逐文件跳过、64 位整数与 block 裁切、九个标准元数据字段，以及
+hex、gzip 和 bzip2。下列命令从候选源码根目录执行。
 
 - **类型**：int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   经 `Double` 载体；int64 / uint64 经 `decode_int64` / `decode_uint64` /
@@ -73,9 +75,9 @@ hex、gzip 和 bzip2。
   `\\`；键禁 `:=`（允许 `:`）、禁 `#` 开头（否则读回成注释）；分隔符前
   的首尾空格属于键的一部分、写回保留（规范 §1.2）；标准字段与同名
   自定义键共存（`type:=x` 与 `type: uint8` 互不影响，首个 `:=` 定界）。
-- **unknown `field: desc` 行回放未实现**：NrrdHeader 携带标准字段 +
-  keyvals + comments，format_header 只回放这些；未识别字段规格不保留
-  （按 G2 §3.5 明确标未支持，阶段计划补全）。
+- 未识别的 `field: desc` 在读取时忽略，写回省略。自定义 `key:=value`
+  独立处理。注释保留有效行内容，写到普通头字段之后，LIST 的注释在
+  文件清单之前。字段顺序和等价数值文本采用规范化写法。
 
 ## 已验证范围与复现命令
 
@@ -83,47 +85,47 @@ hex、gzip 和 bzip2。
 
 ```sh
 # LIST 分片重组及一维、raw block 回归
-moon test --target js list_test.mbt
-moon test --target wasm list_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file list_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file list_test.mbt
 
 # LIST 写出、格式化序列读写及极值组合
-moon test --target js multi_file_test.mbt
-moon test --target wasm multi_file_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file multi_file_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file multi_file_test.mbt
 
 # 生成可供外部读回的合成文件，先创建输出目录
 mkdir b2-fixtures
 moon run --target js cmd/multi-file-probe -- b2-fixtures
 
 # 逐文件跳过与前缀写出
-moon test --target js skip_test.mbt
-moon test --target wasm skip_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file skip_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file skip_test.mbt
 mkdir b3-fixtures
 moon run --target js cmd/multi-file-probe -- b3-fixtures skip
 
 # 64 位整数和定长 block 裁切，以及独立读回样本
-moon test --target js typed_data_test.mbt
-moon test --target wasm typed_data_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file typed_data_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file typed_data_test.mbt
 mkdir b5-fixtures
 moon run --target js cmd/multi-file-probe -- b5-fixtures crop
 
 # 标准元数据，包含裁掉极值和逐轴元数据两组样本
-moon test --target js metadata_test.mbt
-moon test --target wasm metadata_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file metadata_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file metadata_test.mbt
 mkdir d-fixtures
 moon run --target js cmd/multi-file-probe -- d-fixtures metadata
 
 # 前轮（0.3.0）案例：int64/uint64 无损读写（20/20）
-moon test --target js int64_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file int64_test.mbt
 
 # 案例 1：block 定长往返 + 5 类错误用例（9/9）
-moon test --target js block_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file block_test.mbt
 
 # 案例 2：元数据往返 + 裁剪 + 切片轴字段对应（6/6）
-moon test --target js meta_case_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file meta_case_test.mbt
 
 # 复核追加：key:=value 完整文件往返回归（7/7，键首尾空格/同名键共存/
 # 键值转义；含 source:=demo、`source :=demo`、`type:=demo` 三例）
-moon test --target js keyval_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file keyval_test.mbt
 
 # 两案例可读实测报告（构造、输入、输出、逐项比对、错误消息）
 moon run --target js cmd/case-probe
@@ -186,7 +188,9 @@ moon run --target js cmd/probe -- gzip-fixtures/gzip-u64-big.nrrd gzip-fixtures/
 丢弃超出的明文，严格读取要求声明长度；压缩流外的尾随内容会报错。
 历史随机化块会显式报错。
 
-同步 bzip2 编解码器来自固定版本的 Apache-2.0 上游。来源和兼容修改
+NRRD 的读写、布局、裁切和空间元数据由本项目实现。gzip 使用
+`moonbitlang/core/compress/gzip`。同步 bzip2 编解码器适配自
+`bikallem/compress v0.3.4`，遵循 Apache-2.0。固定提交、许可和修改说明
 见 [bzip2 许可与改动](internal/bzip2/NOTICE.md)。
 
 ```sh
@@ -252,9 +256,15 @@ LF 或 CRLF 跳行。gzip 和 bzip2 都在解压后跳字节，其他编码直�
 端点照原值保留。切片删除对应轴的 spacings、thicknesses、端点和 units，
 space units 仍按世界坐标分量保留。
 
-已有直接构造 `NrrdHeader::{…}` 的代码需增加 `metadata: None`。
-`moon run --target js cmd/crop-example` 可运行此迁移例。也可从 `parse_header`
-得到头部，从 `NrrdMetadata::empty()` 更新需要的字段，再写入 `metadata`。
+### 从 0.4.0 迁移
+
+逐字段构造 `NrrdHeader::{…}` 时补上 `metadata: None`。原有代码若从
+`parse_header` 获得头部，可继续直接使用。需要设置新字段时，用
+`NrrdMetadata::empty()` 构造起点，按需更新字段，再把元数据赋给
+`metadata: Some(…)`。已有元数据时，可直接更新其中所需的字段。
+
+运行 `moon run --target js cmd/crop-example` 验证完整字面量示例。输出
+尺寸为 `1 2 2`，原点为 `11.5 -3 2.5`，数值为 `110 120 111 121`。
 
 ## 数据裁剪（crop_data）
 

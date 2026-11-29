@@ -9,8 +9,12 @@ bytes and strings only.
 
 ## Current development scope
 
-Published version 0.4.0 covers raw and ASCII. This development checkout also
-includes hex, gzip, and bzip2.
+This checkout is the **0.5.0 release candidate**. Published version 0.4.0
+covers raw and ASCII, attached and single-file detached read/write, LIST
+reading, and the original crop and slice operations. The candidate adds LIST
+writing, formatted filename sequences, per-file skips, typed 64-bit and block
+crop/slice, nine standard metadata fields, and hex, gzip, and bzip2. Run the
+commands below from the candidate source root.
 
 - **Types**: int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   via `Double` carrier; int64 / uint64 via native `decode_int64` /
@@ -64,46 +68,46 @@ Use the installed MoonBit toolchain. Run from the repository root:
 
 ```sh
 # LIST and formatted-sequence regressions
-moon test --target js list_test.mbt
-moon test --target wasm list_test.mbt
-moon test --target js multi_file_test.mbt
-moon test --target wasm multi_file_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file list_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file list_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file multi_file_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file multi_file_test.mbt
 
 # Generate synthetic files for an independent reader
 mkdir b2-fixtures
 moon run --target js cmd/multi-file-probe -- b2-fixtures
 
 # Per-file skips and padded output
-moon test --target js skip_test.mbt
-moon test --target wasm skip_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file skip_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file skip_test.mbt
 mkdir b3-fixtures
 moon run --target js cmd/multi-file-probe -- b3-fixtures skip
 
 # Native 64-bit and block operations, with fixtures for Teem
-moon test --target js typed_data_test.mbt
-moon test --target wasm typed_data_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file typed_data_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file typed_data_test.mbt
 mkdir b5-fixtures
 moon run --target js cmd/multi-file-probe -- b5-fixtures crop
 
 # Standard metadata round-trips and crop/slice fixtures
-moon test --target js metadata_test.mbt
-moon test --target wasm metadata_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file metadata_test.mbt
+moon test --deny-warn --target wasm --package DDD12345-D/moon-nrrd --file metadata_test.mbt
 mkdir d-fixtures
 moon run --target js cmd/multi-file-probe -- d-fixtures metadata
 
 # 2. int64/uint64 lossless round-trip (20/20) — 0.3.0 round
-moon test --target js int64_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file int64_test.mbt
 
 # 3. Case 1: block fixed-size round trip + 5 error cases (9/9)
-moon test --target js block_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file block_test.mbt
 
 # 4. Case 2: metadata round trip + crop + slice axis mapping (6/6)
-moon test --target js meta_case_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file meta_case_test.mbt
 
 # 5. key:=value full-file round-trip regression (7/7)
 #    edge-whitespace keys preserved, standard-field-name keys coexist,
 #    spec-escaped keys/values round-trip
-moon test --target js keyval_test.mbt
+moon test --deny-warn --target js --package DDD12345-D/moon-nrrd --file keyval_test.mbt
 
 # Human-readable evidence report for cases 1 and 2
 moon run --target js cmd/case-probe
@@ -191,15 +195,20 @@ Crops use the node or cell interval for known endpoint pairs, or the
 given spacing when available. Undetermined moved endpoints become unknown.
 Slices remove the chosen axis from all five lists and retain space units.
 
+### Migrating from 0.4.0
+
 Add `metadata: None` to existing complete `NrrdHeader::{ ... }` literals.
-Run `moon run --target js cmd/crop-example` for a migrated example.
-Headers returned by `parse_header` can be used directly or updated with a
-`NrrdMetadata` value built from `NrrdMetadata::empty()`.
+Headers returned by `parse_header` can be used directly. To set new fields,
+start with `NrrdMetadata::empty()`, update the desired fields, and set
+`metadata: Some(...)`. Update existing metadata directly when present.
+
+Run `moon run --target js cmd/crop-example` for the complete migrated
+literal. It prints sizes `1 2 2`, origin `11.5 -3 2.5`, and values
+`110 120 111 121`.
 
 ## Planned (not yet implemented)
 
 - world-coordinate API (`world = origin + Σ idx·dir`)
-- Unknown `field: desc` compatibility policy pending acceptance confirmation
 
 
 ## Known limitations
@@ -209,29 +218,33 @@ Headers returned by `parse_header` can be used directly or updated with a
   intermediate step); correctly rounded for all decimal tokens up to 64 bytes
 - ASCII numeric token length capped at 64 bytes (implementation limit, not
   spec)
-- Metadata round-trip is semantic, not raw-byte: canonical field order
-  (spec §1.5 allows "up to field specification ordering"), spatial vectors
-  printed in normalized `x.0` decimal (parsed values unchanged), comments
-  placed before the filename list for LIST, key:=value escaping regenerated
-  per §1.2
+- Headers use canonical field order and normalized numeric text. Comments
+  retain their content and follow the ordinary fields, before the filename
+  list in LIST headers. Unknown `field: desc` specifications are ignored.
+  Custom `key:=value` escaping is regenerated per §1.2.
 - NaN payload/signaling bits are not preserved (semantic nan==nan only)
 
 ## Usage
 
-```moonbit nocheck
-// Parse a header + data from bytes
-let hdr = @moon-nrrd.parse_header(buf)?
-let data = @moon-nrrd.decode_data(buf, hdr)?
+For attached numeric data carried as `Double`, use these APIs inside a
+function that propagates `NrrdError`. Here `file` holds the complete file bytes.
 
-// Serialize
-let header_str = @moon-nrrd.format_header(hdr)?
-let payload = @moon-nrrd.encode_data(data, hdr)?
-let attached = @moon-nrrd.assemble_attached(hdr, payload)?
+```moonbit nocheck
+let (head, body) = @moon-nrrd.split_header_body(file)
+let header = @moon-nrrd.parse_header(@moon-nrrd.bytes_to_ascii(head))
+let values = @moon-nrrd.read_data(body, header)
+let attached = @moon-nrrd.assemble_attached(header, values)
 ```
 
-## License
+Use the typed integer and block entry points for those data types.
 
-Apache-2.0
+## Source and license
+
+The project implements NRRD reads, writes, layouts, crop/slice, and spatial
+metadata. Gzip uses `moonbitlang/core/compress/gzip`. The synchronous bzip2
+codec is adapted from `bikallem/compress v0.3.4` under Apache-2.0. The pinned
+revision and local changes are recorded in the [bzip2 notice](internal/bzip2/NOTICE.md).
+The project is licensed under [Apache-2.0](LICENSE).
 
 ## Reference
 
