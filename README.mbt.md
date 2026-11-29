@@ -9,6 +9,11 @@ bytes and strings only.
 
 ## Versions and supported formats
 
+**Version 0.6.1** fixes `kinds` after cropping fixed-length axes. A fully
+retained axis keeps its kind. A shortened axis gets the kind that describes
+its remaining components when one applies, or `???` otherwise. A two-channel
+crop of an RGB axis uses `???`, while all three channels retain `RGB-color`.
+
 **Version 0.6.0** preserves explicit zero skips and omitted skip fields.
 It also fixes quoted tabs and literal backslashes on write, floating-point
 specials in header fields, 16-bit integer aliases, literal `:=` in field

@@ -11,7 +11,7 @@
 
 name = "DDD12345-D/moon-nrrd"
 
-version = "0.6.0"
+version = "0.6.1"
 
 readme = "README.mbt.md"
 
