@@ -482,11 +482,11 @@ test "int64/uint64/block types are explicitly rejected" {
 }
 
 ///|
-test "bzip2 encoding is explicitly rejected" {
+test "a truncated bzip2 stream is rejected" {
   edge_expect_fail(
     edge_hdr("int16", "bzip2", 1),
     edge_bytes([0x42, 0x5a]),
-    "explicitly rejected",
+    "truncated",
     "bzip2",
   )
 }

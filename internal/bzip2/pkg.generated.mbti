@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "DDD12345-D/moon-nrrd/internal/bzip2"
+
+// Values
+pub fn compress(BytesView, level? : Int32) -> Bytes raise Bzip2Error
+
+// Errors
+pub(all) suberror Bzip2Error {
+  InvalidHeader(String)
+  CorruptData(String)
+  ChecksumMismatch(expected~ : UInt32, got~ : UInt32)
+  UnexpectedEOF
+}
+
+// Types and methods
+pub(all) enum Decode {
+  Await
+  Data(BytesView)
+  End
+  Error(Bzip2Error)
+}
+
+type Inflater
+pub fn Inflater::consumed(Self) -> Int32
+pub fn Inflater::decode(Self) -> Decode
+pub fn Inflater::new() -> Self
+pub fn Inflater::src(Self, BytesView) -> Unit
+
+// Type aliases
+
+// Traits

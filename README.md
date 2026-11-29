@@ -6,20 +6,23 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 路径（不经 Double）。核心层不做任何文件 IO——组装接口只返回字节/
 字符串，文件名由宿主决定并与头声明保持一致。
 
-## 当前范围
+## 当前开发范围
+
+公开包 0.4.0 的验收基线为 raw 和 ASCII。下列能力包括本地验收分支新增的
+hex、gzip 和 bzip2。
 
 - **类型**：int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   经 `Double` 载体；int64 / uint64 经 `decode_int64` / `decode_uint64` /
-  `encode_int64` / `encode_uint64`（raw / hex / gzip LE/BE + ascii，2^53+1、INT64_MIN/
+  `encode_int64` / `encode_uint64`（raw / hex / gzip / bzip2 LE/BE + ascii，2^53+1、INT64_MIN/
   MAX、UINT64_MAX 逐值往返位精确已验证）；**block（标准定长不透明元素，
   规范 §5）经 `decode_block` / `encode_block` / `assemble_attached_blocks`
-  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw / hex / gzip 逐字节往返）**。
-- **编码与布局**：raw、hex、gzip（均支持 little/big endian）和 ASCII。开发分支支持内嵌、
+  / `assemble_detached_blocks`（`Array[Bytes]` 载体，raw / hex / gzip / bzip2 逐字节往返）**。
+- **编码与布局**：raw、hex、gzip、bzip2（均支持 little/big endian）和 ASCII。开发分支支持内嵌、
   单文件分离、LIST 与格式化文件名序列读写，以及逐文件 line/byte skip。
-  bzip2 仍在计划中。
+
   block + ascii 不兼容（规范 §5），拒绝。
 - **多文件**：`data file: LIST [subdim]` 或 `data file: fmt min max step [subdim]`。
-  逐片核对 raw、hex 或 gzip 的字节数或 ASCII token 数，分片顺序沿用最快轴约定。
+  逐片核对 raw、hex、gzip 或 bzip2 的字节数或 ASCII token 数，分片顺序沿用最快轴约定。
   一维数组省略 subdim 时每片一个元素。序列兼容 Teem 的单个 `%d`、
   数字宽度（如 `%03d`）和 `%%`，宽度上限 1024，展开文件名预算 1 MiB。
   LIST 文件名保留首尾空格和行首井号。
@@ -174,10 +177,28 @@ moon run --target js cmd/multi-file-probe -- gzip-fixtures gzip
 moon run --target js cmd/probe -- gzip-fixtures/gzip-u64-big.nrrd gzip-fixtures/gzip-block-list.nhdr
 ```
 
+## Bzip2 编码
+
+读端接受 `bz2` 和 `bzip2`，写出使用 `bzip2` 与 `BZh1` 标记。
+四种文件布局沿用 gzip 的跳过规则及 128 MiB 数据、16 MiB 前缀预算。
+读端接受 `BZh1` 至 `BZh9`，验证每个压缩块的 CRC 和每个流的合并 CRC，
+支持一个流内的多个块，也支持同一文件串接多个流。常规读取校验后
+丢弃超出的明文，严格读取要求声明长度；压缩流外的尾随内容会报错。
+历史随机化块会显式报错。
+
+同步 bzip2 编解码器来自固定版本的 Apache-2.0 上游。来源和兼容修改
+见 [bzip2 许可与改动](internal/bzip2/NOTICE.md)。
+
+```sh
+mkdir -p bzip2-fixtures
+moon run --target js cmd/multi-file-probe -- bzip2-fixtures bzip2
+moon run --target js cmd/probe -- bzip2-fixtures/bzip2-u64-big.nrrd bzip2-fixtures/bzip2-block-list.nhdr
+```
+
 ## 跳过规则
 
 内嵌从头部终止空行之后起算，分离布局在每个数据文件重新起算。普通跳过先按
-LF 或 CRLF 跳行。gzip 解压后再跳字节，其他当前编码直接跳字节。raw 的 `byte skip: -1` 按本片的尺寸和类型宽度
+LF 或 CRLF 跳行。gzip 和 bzip2 都在解压后跳字节，其他编码直接跳字节。raw 的 `byte skip: -1` 按本片的尺寸和类型宽度
 从文件末尾定位，line skip 不影响定位。
 
 多文件的 `read_multi_file_data` 只取声明的数据，允许正向定位后的尾部

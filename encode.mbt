@@ -382,7 +382,7 @@ fn check_writable(h : NrrdHeader) -> Unit raise NrrdError {
     )
   }
   check_supported_encoding(e)
-  if (e == "hex" || e == "gzip") && t != "block" && nrrd_item_size(t) > 1 && h.endian is None {
+  if (e == "hex" || e == "gzip" || e == "bzip2") && t != "block" && nrrd_item_size(t) > 1 && h.endian is None {
     raise NrrdError("\{e} multi-byte data missing endian field")
   }
   match h.endian {
@@ -896,7 +896,7 @@ fn ascii_encode_token(d : Double, t : String) -> String raise NrrdError {
 ///| Encode values to an NRRD payload (file order: sizes[0] fastest).
 ///| Validates the header independently of parse_header (callers may
 ///| construct headers directly). `values.length()` must equal the
-///| sizes product. Raw, hex, and gzip multi-byte data require an explicit endian;
+///| sizes product. Raw, hex, gzip, and bzip2 multi-byte data require an explicit endian;
 ///| ASCII ignores endian. Integers reject non-integral / NaN / inf /
 ///| out-of-range values (G2 v2 §7.1).
 pub fn encode_data(
@@ -928,7 +928,7 @@ pub fn encode_data(
     )
   }
   match e {
-    "raw" | "hex" | "gzip" => {
+    "raw" | "hex" | "gzip" | "bzip2" => {
       let item = item_size(t)
       let big = match header.endian {
         Some(en) => match en.to_lower() {
@@ -991,14 +991,14 @@ fn single_file_output_payload(h : NrrdHeader, payload : Bytes) -> Bytes raise Nr
       raise NrrdError("\{e} multi-byte data missing endian field")
     }
     let expected = raw_file_size(h, values)
-    if e == "gzip" {
-      check_gzip_bytes(expected.to_int64())
+    if e == "gzip" || e == "bzip2" {
+      check_compressed_bytes(expected.to_int64(), e)
       if h.byte_skip == 0 {
-        decode_gzip_into(payload, expected, 0, exact=true, None)
+        decode_compressed_into(payload, expected, 0, e, exact=true, None)
         return add_file_padding(payload, h.line_skip, padding)
       }
-      let raw = decode_gzip_payload(payload, expected, 0, exact=true)
-      return gzip_file_output(raw, h)
+      let raw = decode_compressed_payload(payload, expected, 0, e, exact=true)
+      return compressed_file_output(raw, h, e)
     }
     if e == "hex" {
       ignore(scan_hex(payload, 0, expected, exact=true))

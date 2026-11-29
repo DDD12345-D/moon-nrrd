@@ -3,7 +3,7 @@
 ///| routed through Double — so the full range (including 2^53+1,
 ///| INT64_MIN/MAX, UINT64_MAX) round-trips bit-exactly.
 ///|
-///| Supported encodings: raw/hex/gzip (little/big endian) and ascii.
+///| Supported encodings: raw/hex/gzip/bzip2 (little/big endian) and ascii.
 ///| File positioning follows the same rules as decode_data.
 ///| Budget: max 2^24 elements (same as decode_data).
 
@@ -21,7 +21,7 @@ fn check_i64_header(h : NrrdHeader, want : String) -> Int raise NrrdError {
 }
 
 ///| Byte-order flag from the header's endian field. 64-bit types are
-///| multi-byte so endian must be present for raw, hex, or gzip encoding.
+///| multi-byte so endian must be present for raw, hex, gzip, or bzip2 encoding.
 fn i64_endian(h : NrrdHeader) -> Bool raise NrrdError {
   match h.endian {
     Some(en) => match en.to_lower() {
@@ -165,7 +165,7 @@ fn decode_ascii_u64(
 }
 
 ///| Decode an NRRD payload of type `int64` into native Int64 values.
-///| Supports raw/hex/gzip (little/big endian) and ascii encodings.
+///| Supports raw/hex/gzip/bzip2 (little/big endian) and ascii encodings.
 pub fn decode_int64(
   data : Bytes,
   header : NrrdHeader,
@@ -200,7 +200,7 @@ fn decode_int64_values(
   let e = normalize_encoding(header.encoding)
   let data = decode_file_payload(data, header, count, e, exact~)
   match e {
-    "raw" | "hex" | "gzip" => {
+    "raw" | "hex" | "gzip" | "bzip2" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
@@ -229,7 +229,7 @@ fn decode_int64_values(
 }
 
 ///| Decode an NRRD payload of type `uint64` into native UInt64 values.
-///| Supports raw/hex/gzip (little/big endian) and ascii encodings.
+///| Supports raw/hex/gzip/bzip2 (little/big endian) and ascii encodings.
 pub fn decode_uint64(
   data : Bytes,
   header : NrrdHeader,
@@ -264,7 +264,7 @@ fn decode_uint64_values(
   let e = normalize_encoding(header.encoding)
   let data = decode_file_payload(data, header, count, e, exact~)
   match e {
-    "raw" | "hex" | "gzip" => {
+    "raw" | "hex" | "gzip" | "bzip2" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
@@ -291,7 +291,7 @@ fn decode_uint64_values(
 }
 
 ///| Encode Int64 values as an NRRD payload for type `int64`.
-///| Supports raw/hex/gzip (little/big endian) and ascii.
+///| Supports raw/hex/gzip/bzip2 (little/big endian) and ascii.
 pub fn encode_int64(
   values : Array[Int64],
   header : NrrdHeader,
@@ -310,7 +310,7 @@ pub fn encode_int64(
   }
   let e = normalize_encoding(header.encoding)
   match e {
-    "raw" | "hex" | "gzip" => {
+    "raw" | "hex" | "gzip" | "bzip2" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")
@@ -342,7 +342,7 @@ pub fn encode_int64(
 }
 
 ///| Encode UInt64 values as an NRRD payload for type `uint64`.
-///| Supports raw/hex/gzip (little/big endian) and ascii.
+///| Supports raw/hex/gzip/bzip2 (little/big endian) and ascii.
 pub fn encode_uint64(
   values : Array[UInt64],
   header : NrrdHeader,
@@ -361,7 +361,7 @@ pub fn encode_uint64(
   }
   let e = normalize_encoding(header.encoding)
   match e {
-    "raw" | "hex" | "gzip" => {
+    "raw" | "hex" | "gzip" | "bzip2" => {
       let big = i64_endian(header)
       if count > 2147483647 / 8 {
         raise NrrdError("byte length overflow: \{count} x 8 bytes")

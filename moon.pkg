@@ -1,4 +1,5 @@
 import {
+  "DDD12345-D/moon-nrrd/internal/bzip2",
   "moonbitlang/core/buffer",
   "moonbitlang/core/compress/gzip",
   "moonbitlang/core/double",

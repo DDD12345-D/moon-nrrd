@@ -15,15 +15,21 @@ fn decode_file_payload(
       let (decoded, _) = decode_hex(data, start, count, exact~)
       decoded
     }
-    "gzip" => {
+    "gzip" | "bzip2" => {
       let count = raw_file_size(h, values)
-      check_gzip_bytes(count.to_int64())
+      check_compressed_bytes(count.to_int64(), encoding)
       if compact {
-        decode_gzip_payload(data, count, 0, exact~)
+        decode_compressed_payload(data, count, 0, encoding, exact~)
       } else {
-        check_gzip_skips(h, 1)
+        check_compressed_skips(h, 1, encoding)
         let start = skip_file_lines(data, h.line_skip)
-        decode_gzip_payload(data[start:], count, h.byte_skip, exact~)
+        decode_compressed_payload(
+          data[start:],
+          count,
+          h.byte_skip,
+          encoding,
+          exact~,
+        )
       }
     }
     _ => payload_for_decode(data, h, values)
@@ -37,7 +43,7 @@ fn check_byte_encoding_size(
 ) -> Unit raise NrrdError {
   match encoding {
     "hex" => ignore(hex_output_size(count))
-    "gzip" => check_gzip_bytes(count.to_int64())
+    "gzip" | "bzip2" => check_compressed_bytes(count.to_int64(), encoding)
     _ => ()
   }
 }
@@ -49,7 +55,7 @@ fn encode_byte_payload(
 ) -> Bytes raise NrrdError {
   match encoding {
     "hex" => encode_hex(data)
-    "gzip" => @gzip.compress(data)
+    "gzip" | "bzip2" => compress_payload(data, encoding)
     _ => data
   }
 }

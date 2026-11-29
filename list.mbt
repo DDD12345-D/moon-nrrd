@@ -215,8 +215,8 @@ pub fn reassemble_list_data(
 
 ///|
 /// must have its exact token count. Each hex shard must contain its
-/// exact number of whole bytes. Gzip shards are validated separately and
-/// repacked as one compact gzip payload. Text shards are joined with a space.
+/// exact number of whole bytes. Compressed shards are validated separately and
+/// repacked into one compact payload of the original encoding. Text shards are joined with a space.
 pub fn reassemble_multi_file_data(
   chunks : Array[Bytes],
   h : NrrdHeader,
@@ -257,20 +257,20 @@ fn join_multi_file_data(
   } else {
     raw_file_size(h, values)
   }
-  if encoding == "gzip" {
-    check_gzip_bytes(expected.to_int64() * names.length().to_int64())
-    check_gzip_skips(h, names.length())
+  if encoding == "gzip" || encoding == "bzip2" {
+    check_compressed_bytes(expected.to_int64() * names.length().to_int64(), encoding)
+    check_compressed_skips(h, names.length(), encoding)
     let output = @buffer.Buffer()
     for i in 0..<chunks.length() {
       let chunk = chunks[i]
       try {
         let start = skip_file_lines(chunk, h.line_skip)
-        decode_gzip_into(chunk[start:], expected, h.byte_skip, exact~, Some(output))
+        decode_compressed_into(chunk[start:], expected, h.byte_skip, encoding, exact~, Some(output))
       } catch {
         NrrdError(message) => raise NrrdError("data file '\{names[i]}': \{message}")
       }
     }
-    return @gzip.compress(output.to_bytes())
+    return compress_payload(output.to_bytes(), encoding)
   }
   let unit_name = if raw { "bytes" } else { "values" }
   let mut total = if raw { 0L } else { (chunks.length() - 1).to_int64() }
@@ -361,14 +361,14 @@ pub fn assemble_multi_file(
       let piece = payload[start:start + count].to_owned()
       files.push((names[i], add_file_padding(piece, h.line_skip, padding)))
     }
-  } else if encoding == "gzip" {
+  } else if encoding == "gzip" || encoding == "bzip2" {
     let count = raw_file_size(h, values)
     let total = count.to_int64() * names.length().to_int64()
-    check_gzip_bytes(total)
-    let decoded = decode_gzip_payload(payload, total.to_int(), 0, exact=true)
+    check_compressed_bytes(total, encoding)
+    let decoded = decode_compressed_payload(payload, total.to_int(), 0, encoding, exact=true)
     for i in 0..<names.length() {
       let start = i * count
-      files.push((names[i], gzip_file_output(decoded[start:start + count], h)))
+      files.push((names[i], compressed_file_output(decoded[start:start + count], h, encoding)))
     }
   } else if encoding == "hex" {
     let count = raw_file_size(h, values)
