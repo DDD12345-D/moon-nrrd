@@ -9,12 +9,11 @@ bytes and strings only.
 
 ## Current development scope
 
-This checkout is the **0.5.0 release candidate**. Published version 0.4.0
-covers raw and ASCII, attached and single-file detached read/write, LIST
-reading, and the original crop and slice operations. The candidate adds LIST
-writing, formatted filename sequences, per-file skips, typed 64-bit and block
-crop/slice, nine standard metadata fields, and hex, gzip, and bzip2. Run the
-commands below from the candidate source root.
+**Version 0.5.0** adds LIST writing, formatted filename sequence read/write,
+per-file skips, crop/slice for 64-bit integers and opaque blocks, nine standard
+metadata fields, and hex, gzip, and bzip2. Version 0.4.0 covered raw and ASCII,
+attached and single-file detached read/write, LIST reading, and the original
+crop and slice operations. Run the commands below from the repository root.
 
 - **Types**: int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   via `Double` carrier; int64 / uint64 via native `decode_int64` /

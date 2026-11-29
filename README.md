@@ -8,10 +8,10 @@ MoonBit NRRD 读写库。解析 NRRD0005 头部并解码数据负载，也可对
 
 ## 当前开发范围
 
-本源码对应 **0.5.0 发布候选**。已发布的 0.4.0 覆盖 raw/ASCII、内嵌和
-单文件分离读写、LIST 读取及原有裁切能力。0.5.0 增加 LIST 写出、格式化
-序列读写、逐文件跳过、64 位整数与 block 裁切、九个标准元数据字段，以及
-hex、gzip 和 bzip2。下列命令从候选源码根目录执行。
+**0.5.0** 新增 LIST 写出、格式化文件名序列读写、逐文件跳过、64 位整数
+与 block 裁切、九个标准元数据字段，以及 hex、gzip 和 bzip2。
+上一版本 0.4.0 覆盖 raw/ASCII、内嵌和单文件分离读写、LIST 读取及原有
+裁切操作。下列命令从仓库根目录执行。
 
 - **类型**：int8 / uint8 / int16 / uint16 / int32 / uint32 / float / double
   经 `Double` 载体；int64 / uint64 经 `decode_int64` / `decode_uint64` /
